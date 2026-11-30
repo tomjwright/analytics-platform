@@ -30,8 +30,11 @@ Answers about the whole platform, organised by the questions a data engineering 
 | E15 | Merge to prod tag | 12.4 min: staging 2.5 min (deploy 6 s, pipeline 94 s, manifest publish 28 s), waiting for approval 7.2 min, prod 2.7 min (deploy 8 s, pipeline 118 s, tag 3 s). 5.2 min of it is machine time, 0 UI edits | Actions job timings |
 | E16 | PR cleanup | Closing the PR dropped its `ci_pr_31_*` schemas in 31 s; `staging.ci_pr_31_silver` then "does not exist" | Actions, CLI |
 | E17 | Slim CI on a PR that changes no models | Staging's manifest fetched; `state:modified+` selected 0 of 13 nodes. dbt step 13 s instead of 51 s (3.9x), job 33 s instead of 62 s | Actions job timings |
+| E18 | Data rollback | Bad Gold build on all 324 rows of `dim_customer` restored in 2 min 36 s from trigger to finish (43 s waiting for approval, restore committed 2 min 18 s in), 0 UI edits. Delta history: v3 bad write, v4 `RESTORE` to v2 | Actions job timings, `DESCRIBE HISTORY` |
+| E19 | Detection gap | The bad build passed all 13 CI checks and staging, and was live in prod for 41 h 58 min. Nothing detected it; a person did | rollback drill postmortem |
+| E20 | Staging gate | A packaging bug failed staging 2 min 20 s after merge; prod was skipped automatically, 0 prod impact. Fixed forward and green 51 min later | Actions job timings |
 
-Pending: slim CI time on a PR that changes one model, rollback time, quarantine rate over time, SCD2 versions per Customer, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
+Pending: slim CI time on a PR that changes one model, quarantine rate over time, SCD2 versions per Customer, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
 
 ## The pitch
 
@@ -267,11 +270,28 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 
 ### How do you roll back?
 
-**Answer:** "Code and data separately. Code: a manual workflow redeploys a chosen `prod-<date>-<sha>` tag, behind the same approval. Data: before each prod dbt run, the job records every Gold table's Delta version in `ops`, and rollback runs `RESTORE TABLE ... TO VERSION AS OF` for each one. I rehearsed it with a break-and-recover drill and wrote a postmortem."
+**Answer:** "Code and data are separate operations, because they fail separately.
+- **Code:** a manual workflow redeploys any `prod-<date>-<sha>` tag, behind the same approval and in the same queue as normal deploys, so a rollback can never race a deploy. It validates the tag before checking it out, so nobody can type `main` or an unreviewed branch and push it to prod.
+- **Data:** before each prod dbt run, the job records every Gold table's Delta version in an `ops` table, keyed by the job's run ID. Restoring takes that run ID and runs `RESTORE TABLE ... TO VERSION AS OF` for each table. So 'undo run X' is one command, and nobody has to read Delta history under pressure.
+- **Then revert:** a rollback only buys time. The bad commit is still on `main`, so the next merge would redeploy it. The revert PR is the actual fix."
 
-**Impact:** Pending: time to restore from the drill, and rows affected.
+**Impact:** "I rehearsed it with a change designed to get through: upper-casing every city in the Customer dimension. It passed all 13 CI checks and staging, and was live in prod for 42 hours (E19). One workflow run restored all 324 rows in 2 minutes 36 seconds, 43 seconds of which was me approving, with 0 UI edits (E18). A normal fix-forward through PR, staging and approval took 12.4 minutes (E15), so restoring was about 5 times faster to mitigate. An unplanned incident tested the other half: a packaging bug failed staging 2 minutes 20 seconds after merge, and prod was skipped automatically, so it had 0 impact (E20)."
 
-**How I'd do it differently:** "Blue-green Gold schemas: build into an inactive schema, then swap views. Rollback is then instant, at double the storage. Or write-audit-publish, so bad data never reaches consumers at all."
+**How I'd do it differently:**
+- **Blue-green Gold schemas:** build into an inactive schema, run the checks, then swap the views consumers read. Rollback becomes an instant view swap, at the cost of double the Gold storage.
+- **Write-audit-publish:** the same idea at table level. Bad data never reaches consumers at all, which beats a fast rollback.
+- **Restore by timestamp, not run ID:** simpler, but "before 08:16" is ambiguous when several jobs write, and a run ID is exact.
+
+**At terabyte scale:** "`RESTORE` is a metadata operation: it rewrites the transaction log to point at old files and copies no data, so it takes about as long on 1 TB as on 16 KB. The real limits are:
+- **Retention:** `VACUUM` deletes unreferenced files after 7 days by default. That's the restore window, so it's a deliberate setting, not a default.
+- **Consistency:** with dozens of Gold tables, restoring one without its facts breaks joins. Recording every table under the same run ID keeps a whole layer consistent.
+- **Concurrency:** a restore must not race a running pipeline. Here both share one concurrency queue."
+
+**Follow-ups:**
+- *"What if you only noticed 3 days later, after good runs?"* "Then I wouldn't restore. Restoring to before the bad run would also throw away 3 days of good results. I'd revert just the bad commit and rebuild from Bronze, which keeps every raw row. Gold is rebuilt from Silver on each run, so the fixed code recomputes it. For incremental models, I'd run a full refresh or a replay of just the affected dates. Restore is for fast mitigation within a run or two."
+- *"Why did the tests miss it?"* "They tested keys, not values: `unique` and `not_null`. Nothing said Gold must keep Silver's casing. The fix is a value contract on Gold columns, plus distribution alerts in prod, so detection takes one run, not 42 hours."
+- *"Why not just roll back the code? The next run would rebuild the data."* "That would work here, because the table is a full rebuild, but it's slower: a full pipeline run, after approval. Incremental tables wouldn't heal on their own, and consumers would read bad data the whole time. Restoring first and then fixing the code separates mitigation from the fix."
+- *"What can't you roll back?"* "Anything outside Delta: a file already sent to a partner, or an email already triggered. And a restore to a release from before the rollback job existed would delete the rollback job itself, so the tags you can roll back to have a floor."
 
 ### How do you secure the data?
 
@@ -351,6 +371,19 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 ### "What are you most proud of?"
 
 "A SQL change goes from pull request to production with no UI edits. It's tested on real tables in its own schemas, staging runs the whole pipeline, I approve, and prod gets the exact commit staging tested, tagged so I always know what's live. Merge to prod tag took 12.4 minutes, 5.2 of them machine time (E15). Under it is the safety net: 13 CI gates, with mutation testing at 87.4%. Coverage only tells you a line ran; mutation testing tells you a test would notice if that line were wrong. When I first ran it, it exposed tests that executed code without checking it, and fixing them raised the score from 78.9% to 87.4%."
+
+### "Tell me about an incident you handled."
+
+**Situation:** "I'd just merged a rollback mechanism to production. The staging deploy failed 2 minutes 20 seconds later with `No module named 'analytics_platform'`, on a task that passed every local and CI test."
+
+**Task:** "Keep prod safe, find why something green everywhere failed on the cluster, and fix it without bypassing the pipeline."
+
+**Action:**
+- **Containment:** "It was already done. Prod depends on staging, so it was skipped automatically, with 0 impact (E20)."
+- **Diagnosis:** "The new task was the first job script to import our own package. Locally and in CI, `uv` installs the project, so the import worked. Databricks runs a job script as a loose file, with nothing installed."
+- **Fix:** "I shipped the project as a wheel the bundle builds on every deploy, installed it in every Python task's environment, and added a test that fails if any task is missing it. I proved it with a real run in dev before merging."
+
+**Result:** "Green 51 minutes after the failure, through the normal PR path. I then used the pipeline for a planned drill: a wrong-but-valid change ran in prod for 42 hours, and I restored it in 2 minutes 36 seconds (E18). The postmortem found 4 gaps: no value tests on Gold, no prod data-quality alerts, nobody able to read prod to verify a fix, and no branch rule on the prod environment. Each one now has an owner and a ticket."
 
 ### "Tell me about a mistake."
 

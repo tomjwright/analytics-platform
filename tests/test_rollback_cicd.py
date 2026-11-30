@@ -123,3 +123,10 @@ def test_wheel_is_packaged():
     for job in ["customer_tracer", "restore_gold"]:
         envs = {env["environment_key"]: env["spec"] for env in bundle_job(job)["environments"]}
         assert "../dist/*.whl" in envs["python_env"]["dependencies"], job
+
+
+def test_the_drill_postmortem_is_written():
+    text = (ROOT / "docs" / "postmortems" / "rollback-drill.md").read_text()
+    for heading in ("## Summary", "## Timeline", "## Impact", "## Root cause", "## Recovery", "## Actions"):
+        assert heading in text, heading
+    assert "TODO" not in text
