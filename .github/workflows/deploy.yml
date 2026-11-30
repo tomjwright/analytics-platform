@@ -65,6 +65,19 @@ jobs:
         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
           with:
             persist-credentials: false
+        - name: Check main is up to date
+          env:
+            GH_TOKEN: ${{ github.token }}
+          run: |
+            compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main")
+            status=$(echo "$compare" | jq -r .status)
+            code=$(echo "$compare" | jq -r '.files[] | .filename, (.previous_filename // empty)' | grep -vE '^docs/|\.md$' || true)
+
+            if [ "$status" = "identical" ]; then exit 0; fi
+            if [ "$status" != "ahead" ] || [ -n "$code" ]; then
+              echo "::error::Superseded: main has newer code. Approve the deploy run for main's latest commit instead."
+              exit 1
+            fi
         - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55 # v1.28.0
         - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         - run: databricks bundle validate --target prod

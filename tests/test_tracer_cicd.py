@@ -129,3 +129,10 @@ def test_closing_a_pr_drops_its_schemas():
     assert "analytics_platform.cicd drop-list" in commands
     assert "schemas delete" in commands
     assert "--force" in commands
+
+
+def test_prod_stops_if_a_newer_merge_superseded_it():
+    # Approval can arrive after a newer merge; deploying then would roll prod back to older code.
+    commands = runs(job("deploy.yml", "prod"))
+    assert "compare/$GITHUB_SHA...main" in commands
+    assert commands.index("compare/$GITHUB_SHA...main") < commands.index("bundle deploy --target prod")
