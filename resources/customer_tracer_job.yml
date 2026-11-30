@@ -22,11 +22,19 @@ resources:
   jobs:
     customer_tracer:
       name: customer_tracer
+      # TODO(ticket 42): a `schedule:` block that runs this job once a day at a fixed hour, in UTC.
+      # - Its pause_status comes from a new bundle variable, ${var.schedule_pause_status}, defined in databricks.yml.
+      # - Docs: https://docs.databricks.com/aws/en/jobs/scheduled (the schedule fields)
+      #   and https://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html (Quartz cron:
+      #   6 fields from seconds, and one of day-of-month or day-of-week must be `?`).
       tasks:
         - task_key: generate_customer_drop
           environment_key: python_env
           spark_python_task:
             python_file: ../src/analytics_platform/customer_drops.py
+            # TODO(ticket 42): replace --days with --run-date, set to the date this run started.
+            # It's a dynamic value reference, like "{{job.run_id}}" below:
+            # https://docs.databricks.com/aws/en/jobs/dynamic-value-references
             parameters:
               - --start
               - "2017-01-01"
