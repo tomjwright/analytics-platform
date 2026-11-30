@@ -32,8 +32,10 @@ All times UTC.
 | 02:14:43 | Prod approval given, 43 s after the trigger |
 | 02:16:18 | `RESTORE` committed: `dim_customer` version 4 = version 2 |
 | 02:16:36 | Rollback workflow finished |
-| 02:2x | Verified in SQL: cities lower-case again, newest history entry is `RESTORE` |
-| PENDING_REVERT | |
+| by 02:34 | Verified in SQL: cities lower-case again, newest history entry is `RESTORE` |
+| 02:50:33 | [#38](https://github.com/tomjwright/analytics-platform/pull/38) merged, reverting #35 on `main` |
+| 02:53:59 | [Deploy run 46343351687](https://github.com/tomjwright/analytics-platform/actions/runs/46343351687): staging green, with lower-case cities rebuilt in staging |
+| 02:58:44 | Prod green, tag `prod-2026-11-30-fc34d25`. Incident closed: 8 min 11 s from merging the revert to prod |
 
 ## Impact
 
@@ -80,7 +82,7 @@ All times UTC.
    describe history prod.gold.dim_customer;           -- v4 RESTORE {"version":"2"}, by the prod principal, from job restore_gold
    ```
    `RESTORE` metrics: 1 file restored, 16,240 bytes, the same size as version 2.
-5. Reverted the code on `main` (PENDING_REVERT_PR), so the next merge can't redeploy `upper(city)`. Rollback only buys time; the revert is the fix.
+5. Reverted the code on `main` ([#38](https://github.com/tomjwright/analytics-platform/pull/38), tag `prod-2026-11-30-fc34d25`), so the next merge can't redeploy `upper(city)`. Rollback only buys time; the revert is the fix.
 
 ## Actions
 
