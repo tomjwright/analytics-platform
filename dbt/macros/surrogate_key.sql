@@ -10,5 +10,12 @@
 -- Hint: to_json(array(...)) encodes nulls, quotes and boundaries for you; sha2(text, 256) hashes it.
 -- Plain Jinja only (no adapter or dbt context): the Python tests render this file directly.
 {% macro surrogate_key(columns, source_system) -%}
-    md5('TODO')
+    sha2(
+        to_json(
+            array('{{ source_system }}'
+            {% for column in columns %}, cast({{ column }} as string)
+            {% endfor %})
+        ),
+        256
+    )
 {%- endmacro %}

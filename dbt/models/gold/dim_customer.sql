@@ -8,11 +8,24 @@
 --   current version. Half-open [valid_from, valid_to): no gap, no overlap.
 -- - is_current: valid_to is null.
 -- Analysts join facts with: order_date >= valid_from and (order_date < valid_to or valid_to is null).
+with history as (
+    select
+        customer_unique_id,
+        zip_code_prefix,
+        city,
+        state,
+        updated_at as valid_from,
+        lead(updated_at) over (partition by customer_unique_id order by updated_at asc) as valid_to
+    from {{ ref('stg_customer_versions') }}
+)
+
 select
-    md5(customer_unique_id) as customer_key,
+    {{ surrogate_key(['customer_unique_id', 'valid_from'], 'olist') }} as customer_key,
     customer_unique_id,
     zip_code_prefix,
     city,
     state,
-    updated_at
-from {{ ref('stg_customers') }}
+    valid_from,
+    valid_to,
+    valid_to is null as is_current
+from history
