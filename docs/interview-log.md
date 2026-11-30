@@ -33,8 +33,10 @@ Answers about the whole platform, organised by the questions a data engineering 
 | E18 | Data rollback | Bad Gold build on all 324 rows of `dim_customer` restored in 2 min 36 s from trigger to finish (43 s waiting for approval, restore committed 2 min 18 s in), 0 UI edits. Delta history: v3 bad write, v4 `RESTORE` to v2 | Actions job timings, `DESCRIBE HISTORY` |
 | E19 | Detection gap | The bad build passed all 13 CI checks and staging, and was live in prod for 41 h 58 min. Nothing detected it; a person did | rollback drill postmortem |
 | E20 | Staging gate | A packaging bug failed staging 2 min 20 s after merge; prod was skipped automatically, 0 prod impact. Fixed forward and green 51 min later | Actions job timings |
+| E21 | SCD2 from Bronze replay | 30 daily full snapshots, 16,248 Bronze rows, became 1,326 Customer versions (92% of rows were resends, duplicates or malformed) for 1,021 Customers. 776 never moved, 194 had 2 versions, 42 had 3, 9 had 4. 3 moved back to an earlier city (A to B to A). 0 gaps, 0 overlaps, exactly 1 current row each, 1,326 distinct keys | SQL on dev Bronze, Silver and Gold; dbt tests |
+| E22 | Surrogate key macro | 18 local Spark tests: null differs from `''` and from 5 common null sentinels (including `dbt_utils`' `_dbt_utils_surrogate_key_null_`), `('a\|b','c')` differs from `('a','b\|c')`, a trailing null counts, the source system changes the key | `tests/test_surrogate_key.py` |
 
-Pending: slim CI time on a PR that changes one model, quarantine rate over time, SCD2 versions per Customer, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
+Pending: slim CI time on a PR that changes one model, quarantine rate over time, the share of orders whose city at order time differs from the current city, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
 
 ## The pitch
 
@@ -166,9 +168,9 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 
 ### How do you deduplicate?
 
-**Answer:** "`row_number() over (partition by customer_unique_id order by updated_at desc, _ingested_at desc, _source_file desc)`, keeping row 1 with `qualify`. `updated_at` alone isn't enough: when two versions share it, Spark's `row_number()` picks a winner non-deterministically, so Gold could flip between values from run to run. The ingest timestamp and file name break ties the same way every time. A dbt unit test feeds two versions with the same `updated_at` and asserts that the later load wins."
+**Answer:** "In two steps, because I need history, not just the latest row. First, one row per Customer per `updated_at`: `row_number() over (partition by customer_unique_id, updated_at order by _ingested_at desc, _source_file desc)`, keeping row 1 with `qualify`. Second, I drop a row whose ZIP, city and state all equal that Customer's previous version, using `lag()` and `is distinct from`, which treats two nulls as equal. Comparing with the *previous* version, not `distinct` over all versions, matters: a Customer who moves A to B and back to A has 3 versions, and `distinct` would merge the two A's and break the timeline. The latest-row model is then just row 1 by `updated_at desc, _ingested_at desc, _source_file desc` over those versions. `updated_at` alone isn't enough: when two versions share it, Spark's `row_number()` picks a winner non-deterministically, so Gold could flip between values from run to run. The ingest timestamp and file name break ties the same way every time. A dbt unit test feeds two versions with the same `updated_at` and asserts that the later load wins."
 
-**Impact:** "5 duplicate rows in 331 collapsed to one row per Customer (E2, E4), with zero key violations."
+**Impact:** "5 duplicate rows in 331 collapsed to one row per Customer (E2, E4), with zero key violations. Over 30 daily snapshots, 16,248 Bronze rows became 1,326 versions: 92% of what arrives is resends, duplicates or malformed rows, and 3 Customers really did move back to an earlier city (E21)."
 
 **How I'd do it differently:** "Dedupe at ingestion with `dropDuplicates` plus a watermark in a stream. That's cheaper downstream, but it destroys the raw record. Or dedupe on a content hash, which is good when sources resend identical rows with new timestamps."
 
@@ -198,23 +200,35 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 
 ### What's your SCD strategy?
 
-**Answer:** "`dim_customer` is SCD Type 2: a new row with `valid_from`, `valid_to` and `is_current` whenever a tracked attribute (ZIP, city, state) changes, detected by comparing a hash of those columns. Facts join to the version that was current at order time, so last year's 'orders by city' report doesn't change when a Customer moves. Product and seller attributes are Type 1, because nobody asks what a product's category was last year, and Type 1 is simpler."
+**Answer:** "`dim_customer` is SCD Type 2: one row per version of a Customer's address, with `valid_from`, `valid_to` and `is_current`. I don't use a dbt snapshot. Bronze is append-only and keeps every daily file, so history is already there: Silver keeps every distinct version, and Gold derives `valid_to` as the next version's `valid_from` with `lead()`. Intervals are half-open, `[valid_from, valid_to)`, so on the day a Customer moves exactly one row matches, and facts join with `order_date >= valid_from and (order_date < valid_to or valid_to is null)`. Last year's 'orders by city' report doesn't change when a Customer moves. Product and seller attributes are Type 1, because nobody asks what a product's category was last year."
 
-**Impact:** "The first version was Type 1, and it showed the cost. A Customer who moves from Campinas to Salvador overwrites their city, so every historical order moves to Salvador. Pending: Type 2 versions per Customer, and the share of orders whose city differs between 'at order time' and 'current'."
+**Why not a snapshot:** "A snapshot only sees the state at each run. Two changes between runs lose the middle one, and the history table *is* the only copy, so a bad run corrupts it and Delta `RESTORE` is the only way back. Its timestamps also depend on when each environment ran, so dev and staging disagree. Replaying Bronze is a pure function: drop Gold, rebuild, and you get the same rows and the same keys in every environment. That also makes rollback simple, and per-PR CI schemas get full history without a backfill."
 
-**How I'd do it differently:** "Type 2 via a dbt snapshot is simple but rebuilds history from whatever it sees, so a late row can create a wrong version order. With an incremental `merge` keyed on `updated_at`, I control late-arriving changes explicitly. Type 4, a current table plus a history table, suits very high-churn attributes."
+**Impact:** "The first version was Type 1, and it showed the cost: a move from Campinas to Salvador rewrote every historical order to Salvador. On 30 days of drops, Type 2 holds 1,326 versions for 1,021 Customers. 245 of them (24%) moved at least once, 9 had 4 versions, and a custom dbt test proves 0 gaps, 0 overlaps and exactly 1 current row each (E21)."
 
-**Follow-ups:** *"How do you handle a late-arriving dimension change?"* "Insert the version with its real `valid_from`, close the previous version at that point, and re-point affected facts. That's a key reason for deterministic surrogate keys."
+**How I'd do it differently:** "A dbt snapshot with `strategy: timestamp` on `updated_at`: cheap per run and fine when the source keeps no history, which is when I'd choose it. Or Type 4, a current table plus a history table, for very high-churn attributes. And I'd track versions at timestamp grain: `updated_at` is a date today, so two moves on one day keep only the later one."
+
+**At scale:** "A full replay re-reads all of Bronze every run: here that's 16,248 rows, but at TB scale it's the whole table. I'd make it incremental over changed Customers only: find the keys in today's new Bronze rows, rebuild just their versions from Bronze, and `merge` them into the dimension. The work then tracks today's changed Customers, not the size of history, and the result stays identical to a full replay, which I'd keep as a periodic reconciliation check."
+
+**Follow-ups:**
+- *"How do you handle a late-arriving dimension change?"* "It lands in Bronze with its real `updated_at`, so the next replay slots it into the right place: `lead()` closes the previous version at that date. Other versions keep their keys, because a key is the natural key plus `valid_from`. Only facts dated inside the changed interval re-point."
+- *"Why must `valid_from` be in the key?"* "Without it, every version of a Customer hashes to the same key, and the `unique` test fails the moment anyone moves."
 
 ### How do you generate surrogate keys?
 
-**Answer:** "A tested dbt macro that hashes the natural key plus the source system, and for SCD2 dimensions `valid_from`. Hashes are deterministic: the same row gets the same key in dev, staging and prod, and after any rebuild, so facts never need re-pointing and environments can be compared row for row."
+**Answer:** "A dbt macro: `sha2(to_json(array(source_system, cast(col as string), ...)), 256)`. For an SCD2 dimension the columns are the natural key plus `valid_from`. Each choice closes a failure mode I have a test for:
+- **`to_json`, not a delimiter:** `concat_ws('|', ...)` makes `('a|b', 'c')` and `('a', 'b|c')` the same text. JSON quotes and escapes every value, so boundaries can't move.
+- **Nulls:** `concat_ws` skips them, and `coalesce(col, '<null>')` makes a real `'<null>'` collide. `dbt_utils.generate_surrogate_key` has exactly that collision, with its own sentinel string. JSON writes a real `null`, which no string can equal.
+- **Explicit casts:** `array()` coerces to a common type. With ANSI mode on, a string next to a date fails, and a date next to a timestamp becomes `2017-01-05T00:00:00`, so the same date would hash differently in two models.
+- **The source system:** the same ID from two systems gets two keys.
 
-**Impact:** "324 rows, 324 distinct keys, 0 nulls (E4)."
+Hashes are deterministic: the same row gets the same key in dev, staging and prod and after any rebuild, so facts never need re-pointing and environments can be compared row for row."
 
-**How I'd do it differently:** "Identity columns: smaller (8 bytes instead of 32 for an MD5 hex string) and faster to join, but they're assigned at insert time. They differ between environments and change on rebuild."
+**Impact:** "18 local Spark tests run in about a minute without Databricks (E22). On 30 days of data: 1,326 rows and 1,326 distinct keys (E21)."
 
-**Follow-ups:** *"What about hash collisions?"* "MD5 has 128 bits. At 30 billion keys, the birthday-bound probability of any collision is about 1 in 10^18 (projected). That's negligible, but a `unique` test would catch one anyway."
+**How I'd do it differently:** "Identity columns: smaller (8 bytes instead of 64 for a SHA-256 hex string) and faster to join, but assigned at insert time, so they differ between environments and change on rebuild. At TB scale I'd keep the hash but store it as 32 bytes of binary (`unhex`) or a 64-bit `xxhash64`, which halves or shrinks the join key, and accept xxhash64's higher collision odds with the `unique` test as the backstop."
+
+**Follow-ups:** *"What about hash collisions?"* "SHA-256 has 256 bits. At 30 billion keys, the birthday-bound probability of any collision is about 4 in 10^57 (projected: n² / 2^257). It's negligible, and a `unique` test would catch one anyway."
 
 ### How are environments separated?
 

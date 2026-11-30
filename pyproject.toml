@@ -75,4 +75,5 @@ pytest_add_cli_args = [
     "--ignore=tests/test_tracer_cicd.py",
     "--ignore=tests/test_gold_versions.py",
     "--ignore=tests/test_rollback_cicd.py",
+    "--ignore=tests/test_surrogate_key.py",
 ]
