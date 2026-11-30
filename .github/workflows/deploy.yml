@@ -71,7 +71,7 @@ jobs:
           run: |
             compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main")
             status=$(echo "$compare" | jq -r .status)
-            code=$(echo "$compare" | jq -r '.files[].filename' | grep -vE '^docs/|\.md$' || true)
+            code=$(echo "$compare" | jq -r '.files[] | .filename, (.previous_filename // empty)' | grep -vE '^docs/|\.md$' || true)
 
             if [ "$status" = "identical" ]; then exit 0; fi
             if [ "$status" != "ahead" ] || [ -n "$code" ]; then
