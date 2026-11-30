@@ -67,7 +67,7 @@ All times UTC.
 **Incident A:** fix forward. [#34](https://github.com/tomjwright/analytics-platform/pull/34) added a `whl` artifact (`uv build --wheel`) to the bundle and `../dist/*.whl` to both jobs' `python_env`, plus `test_wheel_is_packaged`. It was proven in dev with `databricks bundle run customer_tracer -t dev` before merge.
 
 **Incident B:** roll back the data, then revert the code.
-1. Bad run and tags were read from the deploy log: run `231215973485274`, bad tag `prod-2026-11-28-17929f4`, good tag `prod-2026-11-28-a5bf8c9`.
+1. Bad run and tags were found by hand: tags from `git ls-remote --tags`, the run ID by grepping the deploy log for its `gold_versions_recorded` JSON line: run `231215973485274`, bad tag `prod-2026-11-28-17929f4`, good tag `prod-2026-11-28-a5bf8c9`.
 2. Rollback:
    ```bash
    gh workflow run rollback.yml -f tag=prod-2026-11-28-a5bf8c9 -f restore_run_id=231215973485274
@@ -92,4 +92,6 @@ All times UTC.
 | `rollback.yml` checks its own result: fail unless the newest history entry is `RESTORE` and row counts match the restored version | Unverified recovery | Tom | [#15](https://github.com/tomjwright/analytics-platform/issues/15) |
 | Read-only prod Gold access through an `engineers` group, granted in code. Replace the manual grant made during this drill | Verification needing a hand-made grant | Tom | [#16](https://github.com/tomjwright/analytics-platform/issues/16) |
 | Allow only `main` to deploy to the `prod` environment | Unreviewed branches reaching prod | Tom | [#16](https://github.com/tomjwright/analytics-platform/issues/16) |
+| Record the git SHA and `prod-*` tag in `ops.gold_versions` alongside `run_id`, so "undo release T2" is one lookup, not a search through deploy logs | Slow, manual search for the restore target | Tom | [#15](https://github.com/tomjwright/analytics-platform/issues/15) |
+| Default `rollback.yml` to "latest": no tag redeploys the previous `prod-*` tag, and no run ID restores to before the latest prod run. Recovery becomes 1 click plus an approval | Typing IDs under pressure | Tom | [#15](https://github.com/tomjwright/analytics-platform/issues/15) |
 | Run the bundle's Python tasks on Databricks in PR CI, not just dbt | A before merge | Tom | [#15](https://github.com/tomjwright/analytics-platform/issues/15) |
