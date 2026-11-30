@@ -69,10 +69,13 @@ jobs:
           env:
             GH_TOKEN: ${{ github.token }}
           run: |
-            MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main")
+            status=$(echo "$compare" | jq -r .status)
+            code=$(echo "$compare" | jq -r '.files[].filename' | grep -vE '^docs/|\.md$' || true)
 
-            if [ "$GITHUB_SHA" != "$MAIN_SHA" ]; then
-              echo "::error::main has moved on since this workflow started. Please rerun the deployment."
+            if [ "$status" = "identical" ]; then exit 0; fi
+            if [ "$status" != "ahead" ] || [ -n "$code" ]; then
+              echo "::error::Superseded: main has newer code. Approve the deploy run for main's latest commit instead."
               exit 1
             fi
         - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55 # v1.28.0
