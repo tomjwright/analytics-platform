@@ -9,6 +9,8 @@ exclude_rules = ST06
 
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
+# Our own macros (surrogate_key) render in lint the same way dbt renders them.
+load_macros_from_path = dbt/macros
 
 [sqlfluff:rules:capitalisation.keywords]
 capitalisation_policy = lower

@@ -1,3 +1,6 @@
+-- TODO(ticket 07): stg_customers becomes the latest version of each Customer from
+-- stg_customer_versions. Move the cleaning CTEs there, then select from
+-- ref('stg_customer_versions') and keep the newest updated_at per Customer.
 -- TODO(ticket 04): one row per Customer, cleaned and standardised.
 -- 1. Standardise: trim and lower-case text; left-pad zip_code_prefix to 5 digits (Olist
 --    dropped the leading zero: 1001 is really 01001); cast updated_at to a date.

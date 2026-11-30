@@ -1,8 +1,13 @@
--- TODO(ticket 04): the Type 1 Customer dimension: one current row per Customer.
--- - customer_key: a surrogate key. For the tracer, md5(customer_unique_id) is fine; ticket 07
---   replaces it with the surrogate_key() macro and makes this dimension SCD Type 2.
--- - Then customer_unique_id (the natural key), zip_code_prefix, city, state, updated_at.
--- Type 1 means a move overwrites the old address: no history. What does that cost an analyst?
+-- TODO(ticket 07): SCD Type 2 Customer dimension: one row per version of each Customer.
+-- Source: ref('stg_customer_versions'), not stg_customers (that one keeps only the latest).
+-- - customer_key: surrogate_key(['customer_unique_id', 'valid_from'], 'olist') in double curly braces. Why must
+--   valid_from be in the key?
+-- - customer_unique_id, zip_code_prefix, city, state.
+-- - valid_from: the version's updated_at.
+-- - valid_to: the next version's valid_from (lead() over the Customer's versions), null for the
+--   current version. Half-open [valid_from, valid_to): no gap, no overlap.
+-- - is_current: valid_to is null.
+-- Analysts join facts with: order_date >= valid_from and (order_date < valid_to or valid_to is null).
 select
     md5(customer_unique_id) as customer_key,
     customer_unique_id,
