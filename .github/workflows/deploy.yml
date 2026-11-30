@@ -65,6 +65,16 @@ jobs:
         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
           with:
             persist-credentials: false
+        - name: Check main is up to date
+          env:
+            GH_TOKEN: ${{ github.token }}
+          run: |
+            MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+
+            if [ "$GITHUB_SHA" != "$MAIN_SHA" ]; then
+              echo "::error::main has moved on since this workflow started. Please rerun the deployment."
+              exit 1
+            fi
         - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55 # v1.28.0
         - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         - run: databricks bundle validate --target prod
