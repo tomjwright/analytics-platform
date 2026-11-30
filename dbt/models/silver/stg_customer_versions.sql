@@ -1,3 +1,4 @@
+-- Every distinct address version per Customer, rebuilt from Bronze.
 with cleaned as (
     select
         trim(customer_unique_id) as customer_unique_id,
@@ -33,8 +34,12 @@ compare_versions as (
     select
         *,
         lag(city, 1) over (partition by customer_unique_id order by updated_at asc, _ingested_at asc) as previous_city,
-        lag(state, 1) over (partition by customer_unique_id order by updated_at asc, _ingested_at asc) as previous_state,
-        lag(zip_code_prefix, 1) over (partition by customer_unique_id order by updated_at asc, _ingested_at asc) as previous_zip_code_prefix
+        lag(state, 1)
+            over (partition by customer_unique_id order by updated_at asc, _ingested_at asc)
+            as previous_state,
+        lag(zip_code_prefix, 1)
+            over (partition by customer_unique_id order by updated_at asc, _ingested_at asc)
+            as previous_zip_code_prefix
     from deduped
 ),
 

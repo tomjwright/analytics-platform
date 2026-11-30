@@ -1,6 +1,7 @@
 -- Select latest row from stg_customer_versions
 
-select customer_unique_id,
+select
+    customer_unique_id,
     zip_code_prefix,
     city,
     state,

@@ -1,3 +1,4 @@
+-- SCD2, with half-open [valid_from, valid_to) intervals.  
 with history as (
     select
         customer_unique_id,
