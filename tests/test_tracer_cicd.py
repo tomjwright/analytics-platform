@@ -136,4 +136,3 @@ def test_prod_stops_if_a_newer_merge_superseded_it():
     commands = runs(job("deploy.yml", "prod"))
     assert "compare/$GITHUB_SHA...main" in commands
     assert commands.index("compare/$GITHUB_SHA...main") < commands.index("bundle deploy --target prod")
-    
