@@ -1,0 +1,72 @@
+"""Ticket 42: the simulated upstream runs as its own scheduled job, and the pipeline only ingests what it exports."""
+
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+LANDING = "/Volumes/${var.catalog}/${resources.schemas.landing.name}/files"
+SOURCE_VOLUME = "/Volumes/${var.catalog}/${resources.schemas.source_system.name}/state"
+
+
+def resources():
+    merged: dict = {}
+    for path in sorted((ROOT / "resources").glob("*/*.yml")):
+        for kind, items in (yaml.safe_load(path.read_text()).get("resources") or {}).items():
+            merged.setdefault(kind, {}).update(items or {})
+    return merged
+
+
+def job(name):
+    return resources()["jobs"][name]
+
+
+def argument(parameters, flag):
+    return parameters[parameters.index(flag) + 1]
+
+
+def source_parameters():
+    (task,) = job("source_system")["tasks"]
+    return task["spark_python_task"]["parameters"]
+
+
+def cron_hour(job_name):
+    schedule = job(job_name)["schedule"]
+    assert schedule["timezone_id"] == "UTC"
+    assert schedule.get("pause_status", "UNPAUSED") == "UNPAUSED"
+    return int(schedule["quartz_cron_expression"].split()[2])
+
+
+def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume():
+    (task,) = job("source_system")["tasks"]
+    assert task["spark_python_task"]["python_file"] == "../../src/source_system/customer_drops.py"
+    assert argument(source_parameters(), "--out") == LANDING
+    assert argument(source_parameters(), "--run-date") == "{{job.start_time.iso_date}}"
+
+
+def test_the_source_keeps_its_state_and_cache_in_its_own_volume():
+    volume = resources()["volumes"]["source_state"]
+    assert volume["schema_name"] == "${resources.schemas.source_system.name}"
+    assert volume["name"] == "state"
+    assert argument(source_parameters(), "--state").startswith(f"{SOURCE_VOLUME}/")
+    assert argument(source_parameters(), "--cache").startswith(f"{SOURCE_VOLUME}/")
+
+
+def test_the_pipeline_no_longer_generates_data():
+    for task in job("customer_tracer")["tasks"]:
+        assert "source_system" not in task.get("spark_python_task", {}).get("python_file", "")
+
+
+def test_both_jobs_run_daily_in_utc_with_the_source_first():
+    assert cron_hour("source_system") < cron_hour("customer_tracer")
+
+
+def test_only_dev_pauses_the_schedules():
+    targets = yaml.safe_load((ROOT / "databricks.yml").read_text())["targets"]
+    assert targets["dev"]["mode"] == "development"
+    assert {targets[name]["mode"] for name in ("staging", "prod")} == {"production"}
+    assert all("trigger_pause_status" not in str(target.get("presets", {})) for target in targets.values())
+
+
+def test_deploys_ship_code_and_never_run_the_source():
+    assert "source_system" not in (ROOT / ".github" / "workflows" / "deploy.yml").read_text()

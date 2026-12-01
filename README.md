@@ -14,6 +14,7 @@ src/
 dbt/                      Silver and Gold models, tests and macros
 resources/
   pipeline/               bundle jobs, schemas and volumes for the pipeline
+  source_system/          the simulated upstream's own job, schema and volume
 databricks.yml            the bundle: targets dev, staging and prod
 tests/                    mirrors src/, plus dbt/ (macros) and bundle/ (YAML and workflow contracts)
 docs/                     ADRs, the interview log and postmortems

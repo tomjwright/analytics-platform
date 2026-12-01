@@ -22,6 +22,9 @@ resources:
   jobs:
     customer_tracer:
       name: customer_tracer
+      # TODO(ticket 42): move generate_customer_drop to the source_system job in
+      # ../source_system/source_system_job.yml, so this job only ingests what has landed.
+      # Then add a daily `schedule:` in UTC, after the source's. bronze_customers then has no depends_on.
       tasks:
         - task_key: generate_customer_drop
           environment_key: python_env
@@ -75,7 +78,7 @@ resources:
             project_directory: ../../dbt
             profiles_directory: .
           environment_key: dbt_env
-              
+
       environments:
         - environment_key: python_env
           spec:
