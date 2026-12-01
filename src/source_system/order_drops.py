@@ -78,20 +78,34 @@ def day_of(timestamp: str) -> date:
 
 
 def order_events(order: dict[str, str], customer_unique_id: str) -> list[Row]:
-    """One row per status change, each showing only the milestones reached by then."""
-    reached = [(status, order[column]) for status, column in MILESTONES if order[column]]
-    final = order["order_status"]
-    if final != reached[-1][0]:
-        last = datetime.fromisoformat(reached[-1][1])
-        reached.append((final, (last + timedelta(days=1)).isoformat(sep=" ")))
-    events = []
-    for status, at in reached:
-        row: Row = {"order_id": order["order_id"], "customer_unique_id": customer_unique_id, "order_status": status}
-        for _, column in MILESTONES:
-            row[column] = order[column] if order[column] and order[column] <= at else None
-        row["order_estimated_delivery_date"] = order["order_estimated_delivery_date"]
-        row["updated_at"] = at
-        events.append(row)
+    """One row per status change, each showing only the milestones reached by then.
+
+    Olist's milestone times are sometimes out of order or equal, so each row's `updated_at` is
+    moved to 1 second after the previous row's: a later status always has a newer `updated_at`.
+    """
+    steps: list[tuple[str, str | None]] = [(status, column) for status, column in MILESTONES if order[column]]
+    if order["order_status"] != steps[-1][0]:
+        steps.append((order["order_status"], None))  # a final status with no milestone of its own
+    shown: dict[str, str | None] = {column: None for _, column in MILESTONES}
+    events: list[Row] = []
+    previous = datetime.fromisoformat(order["order_purchase_timestamp"])
+    for status, column in steps:
+        if column is None:
+            at = previous + timedelta(days=1)
+        else:
+            shown[column] = order[column]
+            at = max(datetime.fromisoformat(order[column]), previous + timedelta(seconds=1) if events else previous)
+        previous = at
+        events.append(
+            {
+                "order_id": order["order_id"],
+                "customer_unique_id": customer_unique_id,
+                "order_status": status,
+                **shown,
+                "order_estimated_delivery_date": order["order_estimated_delivery_date"],
+                "updated_at": at.isoformat(sep=" "),
+            }
+        )
     return events
 
 

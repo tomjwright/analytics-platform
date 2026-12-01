@@ -20,6 +20,7 @@ from source_system.order_drops import (
     load_state,
     main,
     malform,
+    order_events,
     save_state,
     write_drop,
 )
@@ -99,6 +100,52 @@ def test_a_status_row_never_shows_a_milestone_from_its_future(events):
 
 def test_a_final_status_with_no_milestone_arrives_the_day_after_the_last_one(events):
     assert statuses(all_orders(events), "o2")[-1] == ("canceled", "2016-12-31")
+
+
+def olist_order(**milestones):
+    columns = {
+        "order_id": "o9",
+        "customer_id": "c1",
+        "order_status": "delivered",
+        "order_purchase_timestamp": "2017-01-01 10:00:00",
+        "order_approved_at": "",
+        "order_delivered_carrier_date": "",
+        "order_delivered_customer_date": "",
+        "order_estimated_delivery_date": "2017-01-20 00:00:00",
+    }
+    return {**columns, **milestones}
+
+
+def test_out_of_order_milestones_still_end_on_the_final_status():
+    # Olist has Orders delivered "before" they shipped. Silver keeps the newest updated_at,
+    # so the newest row must carry the final status.
+    order = olist_order(
+        order_approved_at="2017-01-01 10:30:00",
+        order_delivered_carrier_date="2017-01-05 09:00:00",
+        order_delivered_customer_date="2017-01-04 12:00:00",
+    )
+    rows = order_events(order, "alice")
+    assert max(rows, key=lambda row: row["updated_at"])["order_status"] == "delivered"
+    assert rows[-1]["order_delivered_customer_date"] == "2017-01-04 12:00:00"
+
+
+def test_milestones_at_the_same_moment_get_strictly_newer_rows():
+    order = olist_order(order_status="approved", order_approved_at="2017-01-01 10:00:00")
+    assert [row["updated_at"] for row in order_events(order, "alice")] == [
+        "2017-01-01 10:00:00",
+        "2017-01-01 10:00:01",
+    ]
+
+
+def test_a_status_row_shows_the_milestones_reached_so_far_even_when_out_of_order():
+    order = olist_order(
+        order_approved_at="2017-01-01 10:30:00",
+        order_delivered_carrier_date="2017-01-05 09:00:00",
+        order_delivered_customer_date="2017-01-04 12:00:00",
+    )
+    shipped = next(row for row in order_events(order, "alice") if row["order_status"] == "shipped")
+    assert shipped["order_delivered_carrier_date"] == "2017-01-05 09:00:00"
+    assert shipped["order_delivered_customer_date"] is None
 
 
 def test_orders_carry_the_customer_unique_id(events):
