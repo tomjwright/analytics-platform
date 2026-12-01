@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,16 +26,30 @@ def argument(parameters, flag):
     return parameters[parameters.index(flag) + 1]
 
 
-def source_parameters():
-    (task,) = job("source_system")["tasks"]
-    return task["spark_python_task"]["parameters"]
+def source_task(key="generate_customer_drop"):
+    (task,) = [task for task in job("source_system")["tasks"] if task["task_key"] == key]
+    return task
 
 
-def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume():
-    (task,) = job("source_system")["tasks"]
-    assert task["spark_python_task"]["python_file"] == "../../src/source_system/customer_drops.py"
-    assert argument(source_parameters(), "--out") == LANDING
-    assert argument(source_parameters(), "--run-date") == "{{job.start_time.iso_date}}"
+def source_parameters(key="generate_customer_drop"):
+    return source_task(key)["spark_python_task"]["parameters"]
+
+
+@pytest.mark.parametrize(
+    ("key", "script"), [("generate_customer_drop", "customer_drops"), ("generate_order_drops", "order_drops")]
+)
+def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume(key, script):
+    task = source_task(key)
+    assert task["spark_python_task"]["python_file"] == f"../../src/source_system/{script}.py"
+    assert argument(source_parameters(key), "--out") == LANDING
+    assert argument(source_parameters(key), "--run-date") == "{{job.start_time.iso_date}}"
+    # The feeds export independently, so neither waits on the other.
+    assert "depends_on" not in task
+
+
+def test_each_feed_keeps_its_own_state_file():
+    states = {argument(source_parameters(key), "--state") for key in ("generate_customer_drop", "generate_order_drops")}
+    assert states == {f"{SOURCE_VOLUME}/state.json", f"{SOURCE_VOLUME}/orders.json"}
 
 
 def test_the_source_keeps_its_state_and_cache_in_its_own_volume():

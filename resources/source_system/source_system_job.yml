@@ -21,6 +21,19 @@ resources:
               - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/state.json
               - --cache
               - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/cache
+        - task_key: generate_order_drops
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/source_system/order_drops.py
+            parameters:
+              - --run-date
+              - "{{job.start_time.iso_date}}"
+              - --out
+              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
+              - --state
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/orders.json
+              - --cache
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/cache
       environments:
         - environment_key: python_env
           spec:
