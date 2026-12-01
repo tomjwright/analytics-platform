@@ -24,3 +24,30 @@ resources:
   # - A daily `schedule:` in UTC, before customer_tracer's. Docs:
   #   https://docs.databricks.com/aws/en/dev-tools/bundles/resources#job (search "schedule")
   # - Its own `environments:` entry with the wheel, as customer_tracer has.
+  jobs:
+    source_system:
+      name: source_system
+      schedule:
+        quartz_cron_expression: "0 0 2 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: generate_customer_drop
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/source_system/customer_drops.py
+            parameters:
+              - --run-date
+              - "{{job.start_time.iso_date}}"
+              - --out
+              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
+              - --state
+              - /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/state.json
+              - --cache
+              - /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/cache
+      environments:
+        - environment_key: python_env
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../../dist/*.whl

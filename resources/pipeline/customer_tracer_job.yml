@@ -22,27 +22,11 @@ resources:
   jobs:
     customer_tracer:
       name: customer_tracer
-      # TODO(ticket 42): move generate_customer_drop to the source_system job in
-      # ../source_system/source_system_job.yml, so this job only ingests what has landed.
-      # Then add a daily `schedule:` in UTC, after the source's. bronze_customers then has no depends_on.
+      trigger:
+        file_arrival:
+          url: /Volumes/${var.catalog}/${resources.schemas.landing.name}/files/customers/
       tasks:
-        - task_key: generate_customer_drop
-          environment_key: python_env
-          spark_python_task:
-            python_file: ../../src/source_system/customer_drops.py
-            parameters:
-              - --start
-              - "2017-01-01"
-              - --days
-              - "1"
-              - --out
-              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
-              - --cache
-              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files/_olist
-
         - task_key: bronze_customers
-          depends_on:
-            - task_key: generate_customer_drop
           environment_key: python_env
           spark_python_task:
             python_file: ../../src/analytics_platform/ingestion/bronze.py
