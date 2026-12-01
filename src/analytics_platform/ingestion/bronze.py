@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col, current_timestamp, regexp_extract, to_date
@@ -49,6 +50,25 @@ def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_sche
         checkpoint=f"{ops_volume}/checkpoint",
         schema_location=f"{ops_volume}/schema",
     )
+
+
+def copy_bookmarks(old: Path, new: Path) -> bool:
+    """One-off move (#45): copy a bookmark folder from the landing volume to the ops volume.
+
+    Auto Loader with an empty bookmark folder reloads every file, so the first run after the move
+    must find the old bookmarks already in the new place. Returns True if it copied.
+
+    TODO(#45):
+    - Nothing to copy (old doesn't exist, e.g. a brand-new environment): do nothing.
+    - Already moved (new exists): do nothing. A later run must never overwrite the live
+      bookmarks with the stale old ones.
+    - Otherwise copy the whole folder, all subfolders included. Copy into `<new>.part` first,
+      then rename it to `new`, as save_state does, so a crash mid-copy never leaves a half
+      bookmark folder that the next run would treat as "already moved".
+    - Leave old where it is: it's the backup until the move is proven in staging and prod.
+    Docs: https://docs.python.org/3/library/shutil.html#shutil.copytree
+    """
+    raise NotImplementedError
 
 
 def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
@@ -115,6 +135,9 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema)
+    # TODO(#45): before the stream starts, copy_bookmarks for both folders. The old ones were
+    # /Volumes/<catalog>/<landing_schema>/files/_checkpoints/bronze_customers  -> paths.checkpoint
+    # /Volumes/<catalog>/<landing_schema>/files/_schemas/bronze_customers      -> paths.schema_location
     spark = SparkSession.builder.getOrCreate()
     ingest(spark, paths)
     log = {"event": "bronze_ingest", "table": paths.table, "rows": spark.table(paths.table).count()}

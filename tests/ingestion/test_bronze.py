@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics_platform.ingestion.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, ingest
+from analytics_platform.ingestion.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, copy_bookmarks, ingest
 from source_system.customer_drops import write_drop
 
 DAY_1 = date(2017, 1, 1)
@@ -96,3 +96,44 @@ def test_nothing_the_pipeline_writes_is_in_the_sources_landing_volume(catalog):
     for path in (paths.checkpoint, paths.schema_location):
         assert path.startswith(f"/Volumes/{catalog}/ops/")
         assert "/landing/" not in path
+
+
+@pytest.fixture
+def old_bookmarks(tmp_path):
+    old = tmp_path / "landing" / "_checkpoints" / "bronze_customers"
+    (old / "sources" / "0").mkdir(parents=True)
+    (old / "metadata").write_text('{"id": "stream-1"}')
+    (old / "sources" / "0" / "files.db").write_text("customers_2017-01-01.csv")
+    return old
+
+
+def test_the_move_copies_every_bookmark_file_to_the_new_place(tmp_path, old_bookmarks):
+    new = tmp_path / "ops" / "checkpoints" / "bronze_customers" / "checkpoint"
+    assert copy_bookmarks(old_bookmarks, new) is True
+    assert (new / "metadata").read_text() == '{"id": "stream-1"}'
+    assert (new / "sources" / "0" / "files.db").read_text() == "customers_2017-01-01.csv"
+
+
+def test_the_move_keeps_the_old_bookmarks_as_a_backup(tmp_path, old_bookmarks):
+    copy_bookmarks(old_bookmarks, tmp_path / "new")
+    assert (old_bookmarks / "metadata").exists()
+
+
+def test_the_move_leaves_no_half_finished_copy_behind(tmp_path, old_bookmarks):
+    new = tmp_path / "new"
+    copy_bookmarks(old_bookmarks, new)
+    assert not (tmp_path / "new.part").exists()
+
+
+def test_a_later_run_never_overwrites_the_live_bookmarks(tmp_path, old_bookmarks):
+    new = tmp_path / "new"
+    new.mkdir()
+    (new / "metadata").write_text('{"id": "stream-1", "loaded": "day 2 too"}')
+    assert copy_bookmarks(old_bookmarks, new) is False
+    assert (new / "metadata").read_text() == '{"id": "stream-1", "loaded": "day 2 too"}'
+
+
+def test_a_brand_new_environment_has_nothing_to_move(tmp_path):
+    new = tmp_path / "new"
+    assert copy_bookmarks(tmp_path / "never_existed", new) is False
+    assert not new.exists()
