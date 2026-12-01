@@ -53,7 +53,8 @@ def test_the_pipeline_no_longer_generates_data():
 def test_the_source_exports_on_its_own_daily_schedule():
     schedule = job("source_system")["schedule"]
     assert schedule["timezone_id"] == "UTC"
-    assert schedule.get("pause_status", "UNPAUSED") == "UNPAUSED"
+    # No pause_status: an explicit UNPAUSED would stop dev mode pausing it, so dev would export daily.
+    assert "pause_status" not in schedule
     # "seconds minutes hours day month weekday": every day of every month.
     assert schedule["quartz_cron_expression"].split()[3:] == ["*", "*", "?"]
 
@@ -61,7 +62,7 @@ def test_the_source_exports_on_its_own_daily_schedule():
 def test_the_pipeline_starts_when_a_customer_file_lands():
     tracer = job("customer_tracer")
     assert "schedule" not in tracer
-    assert tracer["trigger"].get("pause_status", "UNPAUSED") == "UNPAUSED"
+    assert "pause_status" not in tracer["trigger"]
     # Only the customers/ folder: the pipeline's own checkpoint files must never start it again.
     assert tracer["trigger"]["file_arrival"]["url"] == f"{LANDING}/customers/"
 
