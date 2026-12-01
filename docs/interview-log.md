@@ -34,6 +34,7 @@ Answers about the whole platform, organised by the questions a data engineering 
 | E19 | Detection gap | The bad build passed all 13 CI checks and staging, and was live in prod for 41 h 58 min. Nothing detected it; a person did | rollback drill postmortem |
 | E20 | Staging gate | A packaging bug failed staging 2 min 20 s after merge; prod was skipped automatically, 0 prod impact. Fixed forward and green 51 min later | Actions job timings |
 | E21 | SCD2 from Bronze replay | 30 daily full snapshots, 16,248 Bronze rows, became 1,326 Customer versions (92% of rows were resends, duplicates or malformed) for 1,021 Customers. 776 never moved, 194 had 2 versions, 42 had 3, 9 had 4. 3 moved back to an earlier city (A to B to A). 0 gaps, 0 overlaps, exactly 1 current row each, 1,326 distinct keys | SQL on dev Bronze, Silver and Gold; dbt tests |
+| E23 | Source/pipeline boundary | The upstream is its own job with its own state (current Customers plus a last-exported watermark) in its own schema. 38 tests: a launch-day run exports 1 day, a same-day rerun exports 0, 3 skipped days are caught up by 1 run, and daily runs and 1 catch-up run write byte-identical files. Switching generators changed 5 of 328 rows on day 1, all deliberately malformed, 0 valid rows. Dev rebuilt from scratch: the launch run wrote 1 file, a same-day rerun wrote 0, Bronze 328 rows, 1 version per Customer | `tests/source_system/`, `tests/bundle/`, a file diff, SQL on dev |
 | E22 | Surrogate key macro | 18 local Spark tests: null differs from `''` and from 5 common null sentinels (including `dbt_utils`' `_dbt_utils_surrogate_key_null_`), `('a\|b','c')` differs from `('a','b\|c')`, a trailing null counts, the source system changes the key | `tests/dbt/test_surrogate_key.py` |
 
 Pending: slim CI time on a PR that changes one model, quarantine rate over time, the share of orders whose city at order time differs from the current city, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
@@ -48,20 +49,21 @@ Pending: slim CI time on a PR that changes one model, quarantine rate over time,
 
 ```mermaid
 flowchart LR
-    G[Chaos generator<br/>daily File Drops] --> V[(landing volume)]
+    G[Source system job<br/>own state + watermark<br/>daily export, 02:00 UTC] --> V[(landing volume)]
+    V -.file-arrival trigger.-> J
     V -->|Auto Loader, availableNow<br/>checkpoint per table| B[(Bronze<br/>raw rows + metadata)]
     B -->|dbt incremental merge<br/>validate, dedupe| S[(Silver)]
     B -->|failed rules| Q[(Quarantine<br/>reason, payload, status)]
     Q -->|replay / release| S
     S -->|dbt| D[(Gold<br/>dims + facts + marts)]
     D --> A[Analysts, BI]
-    J[Databricks Job<br/>from Asset Bundle] -.orchestrates.-> G & B & S & D
+    J[customer_tracer job<br/>from Asset Bundle] -.orchestrates.-> B & S & D
     O[(ops: audit rows,<br/>dbt run results)] -.-> M[Alerts, dashboard]
 ```
 
 | Layer | Holds | Load pattern | Owned by |
 |---|---|---|---|
-| Landing | Raw File Drops: Customers as full CSV snapshots, Orders, Order Items and Payments as incremental JSON | Append-only files | Generator |
+| Landing | Raw File Drops: Customers as full CSV snapshots, Orders, Order Items and Payments as incremental JSON | Append-only files | Source system, a separate job with its own state |
 | Bronze | Every row as received, all strings, plus `_source_file`, `_ingested_at`, `_file_drop_date`, `_rescued_data` | Auto Loader, `availableNow`, append | PySpark job task |
 | Silver | Typed, standardised, one row per natural key; `quarantine` for rows that fail rules | dbt incremental `merge`, 3-day lookback | dbt |
 | Gold | Kimball star: `dim_customer` (SCD2), `dim_product`, `dim_seller`, `dim_date`, `fct_order_items`, `fct_payments`, `fct_orders`, `customer_rfm` | dbt; facts merged on grain key | dbt |
@@ -108,19 +110,40 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 
 ### How do you ingest files? Why Auto Loader?
 
-**Answer:** "Auto Loader with `trigger(availableNow=True)` in a scheduled job. It discovers new files, records each file it has committed in a checkpoint, and stops when there's nothing left. So it behaves like a batch job with exactly-once file tracking. Each table has its own checkpoint and schema location, outside the folder it watches."
+**Answer:** "Auto Loader with `trigger(availableNow=True)`, in a job that starts when a file lands. It discovers new files, records each file it has committed in a checkpoint, and stops when there's nothing left. So it behaves like a batch job with exactly-once file tracking. Each table has its own checkpoint and schema location, outside the folder it watches."
 
 **Impact:** "Measured on 90 days of drops (E6): one new day loaded in 1.9 s against 5.3 to 9.5 s for a full reload, 2.9 to 5 times faster. A rerun with nothing new took 1.7 s and wrote 0 rows. Full-reload cost grows with total history, while incremental cost grows with one day, so the ratio keeps widening. Compute: a 95-second daily run instead of an always-on stream is about 900 times less compute time per day (projected: 86,400 / 95)."
 
 **How I'd do it differently:**
 - **`COPY INTO`:** also idempotent per file, and pure SQL, so it could live in dbt. It's simpler, but you get less control over schema evolution and rescue, and it doesn't scale as well to millions of files.
 - **Continuous streaming** (`processingTime="1 minute"`): when consumers need minutes of freshness, not daily. It's a one-line change, but the cluster runs 24/7.
-- **Event-driven ingestion:** trigger the job on file arrival instead of a schedule, so latency drops from up to a day to minutes, while still using `availableNow`.
+- **A fixed schedule instead of a file-arrival trigger:** simpler, but if the source is late the run loads nothing and the data waits a whole day.
 
 **Follow-ups:**
 - *"What if the checkpoint is deleted?"* "Auto Loader reloads every file and Bronze doubles. Silver's dedupe still produces correct Customers, which is why dedupe sits downstream of an append-only Bronze. Then I'd rebuild Bronze from the files."
 - *"Why not infer column types?"* "A value that doesn't fit the inferred type moves to `_rescued_data`, splitting one column's data across two places. Bronze reads strings, and Silver casts with `try_cast`."
 - *"What if a source resends a corrected file under a new name?"* "Both load, because Auto Loader tracks paths, not content. Silver's dedupe picks the correction deterministically."
+
+### How do you integrate with an upstream system you don't own?
+
+**Answer:** "I treat the source as another team's system with its own database and its own export schedule, and the landing zone as the contract between us. There are 2 independent watermarks:
+1. **The source's:** it records the last business day it exported. Each run exports every day after that, up to today's business date. A rerun exports nothing, and skipped days are caught up in 1 run.
+2. **Mine:** Auto Loader's checkpoint records which files I've loaded.
+
+Neither side reads the other's state. The pipeline starts on a file-arrival trigger on the landing folder, not on a timer and not on the source's job, so a late upstream delays the load instead of breaking it. Deploys ship code only; they never create source data."
+
+**Impact:** "In the simulator, the source state is a JSON file in the source's own volume, written after every day it exports, beside the target first and then renamed, so a crash never leaves a half-written file. Each day's randomness is seeded from the date, so a day's export depends only on the previous day's state, never on how many runs produced it. 38 tests prove it: 0 files on a same-day rerun, 3 skipped days caught up by 1 run, and daily runs and 1 catch-up run writing byte-identical files (E23). An earlier version replayed the whole history on every run to rebuild the simulator's state. I rejected it because it shaped the pipeline around the simulator, which no real upstream would allow."
+
+**How I'd do it differently:**
+- **CDC from the source database** (Debezium, or a vendor connector): row-level changes instead of daily snapshots, so Silver doesn't compute the diff itself and deletes are explicit.
+- **A "done" marker or an event:** the source writes `_SUCCESS` or publishes a message when an export is complete, so I never read a half-written drop. That needs the source team's agreement, which is why it's in the data contract.
+- **Orchestrating both in one DAG** (Airflow, or a job-to-job dependency): fine when one team owns both. Across a team boundary it couples my pipeline to their scheduler.
+
+**Follow-ups:**
+- *"What if the source crashes after writing a file but before saving its state?"* "The next run exports that day again, to the same path and with the same bytes, because the day's export depends only on yesterday's state and the date. Auto Loader has already loaded that path, so it skips it. Nothing duplicates."
+- *"Someone deletes a landing file. Does the source resend it?"* "No: its watermark has passed. Like a real upstream, a resend is a request to the source team. Bronze already holds every row, so for us it's only a problem if we lose Bronze too."
+- *"Why does the trigger watch only `customers/`?"* "The pipeline's own checkpoints currently sit in the same volume. Watching the whole volume would make every run start the next one. The real fix is moving checkpoints into pipeline-owned storage, so the landing zone holds only the source's files."
+- *"How do staging and prod get data?"* "Each has its own upstream instance and state, like a UAT and a production CRM. Dev's schedule is paused, so developers run it on demand."
 
 ### Batch or incremental? How do you choose?
 
@@ -405,6 +428,7 @@ Hashes are deterministic: the same row gets the same key in dev, staging and pro
 
 ### "What would you do differently?"
 
+- **Model the source as a separate system from day one:** my first generator ran inside the pipeline job and had to replay its whole history on every run. Splitting it out later meant rewriting both the generator and the job.
 - **Contracts first:** I'd write the source data contracts before the first ingestion, not after, so drift handling is designed in, not retrofitted.
 - **Key-level reconciliation from day one:** compare distinct keys in and out of each layer, not just rows.
 - **Incremental Silver from the start:** building it full-refresh first made the slice quick, but the merge logic is the part that's hard to retrofit.
