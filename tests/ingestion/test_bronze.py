@@ -78,16 +78,21 @@ def test_bronze_is_partitioned_by_file_drop_date(spark, paths):
 
 
 def test_bronze_paths_read_the_landing_volume_and_write_the_bronze_schema():
-    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze")
+    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze", "dbt_tom_ops")
     assert paths.source == "/Volumes/dev/dbt_tom_landing/files/customers"
     assert paths.table == "dev.dbt_tom_bronze.customers"
 
 
-def test_checkpoints_are_per_environment_and_outside_the_source_folder():
-    dev = bronze_paths("dev", "landing", "bronze")
-    staging = bronze_paths("staging", "landing", "bronze")
-    assert dev.checkpoint.startswith("/Volumes/dev/")
-    assert staging.checkpoint.startswith("/Volumes/staging/")
-    assert "customers" in dev.checkpoint
-    assert not dev.checkpoint.startswith(dev.source)
-    assert not dev.schema_location.startswith(dev.source)
+def test_the_pipelines_bookmarks_live_in_its_own_checkpoints_volume():
+    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze", "dbt_tom_ops")
+    assert paths.checkpoint == "/Volumes/dev/dbt_tom_ops/checkpoints/bronze_customers/checkpoint"
+    assert paths.schema_location == "/Volumes/dev/dbt_tom_ops/checkpoints/bronze_customers/schema"
+
+
+@pytest.mark.parametrize("catalog", ["dev", "staging", "prod"])
+def test_nothing_the_pipeline_writes_is_in_the_sources_landing_volume(catalog):
+    # The landing volume belongs to the source team, who may clean it up or give us read-only access.
+    paths = bronze_paths(catalog, "landing", "bronze", "ops")
+    for path in (paths.checkpoint, paths.schema_location):
+        assert path.startswith(f"/Volumes/{catalog}/ops/")
+        assert "/landing/" not in path

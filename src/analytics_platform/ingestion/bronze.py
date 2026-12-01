@@ -39,19 +39,16 @@ class BronzePaths:
     schema_location: str  # where Auto Loader records the schema it inferred
 
 
-def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str) -> BronzePaths:
-    # TODO(ticket 04): build the four locations for the customers stream.
-    # - The generator writes to /Volumes/<catalog>/<landing_schema>/files/customers/...
-    # - The table lives in the Bronze schema of the same catalog.
-    # - Checkpoint and schema location: one per table, per environment, and never inside
-    #   the source folder (what would Auto Loader do with its own checkpoint files?).
-    volume = f"/Volumes/{catalog}/{landing_schema}/files"
-    return BronzePaths(
-        source=f"{volume}/customers",
-        table=f"{catalog}.{bronze_schema}.customers",
-        checkpoint=f"{volume}/_checkpoints/bronze_customers",
-        schema_location=f"{volume}/_schemas/bronze_customers",
-    )
+def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_schema: str) -> BronzePaths:
+    """Where the customers stream reads, writes, and keeps its bookmarks.
+
+    TODO(#45): the bookmarks (checkpoint and schema_location) move out of the source's landing
+    volume into the pipeline's own `checkpoints` volume, in the ops schema:
+    - source and table: unchanged, see the old version in git (`git show main:<this file>`).
+    - checkpoint:      /Volumes/<catalog>/<ops_schema>/checkpoints/bronze_customers/checkpoint
+    - schema_location: /Volumes/<catalog>/<ops_schema>/checkpoints/bronze_customers/schema
+    """
+    raise NotImplementedError
 
 
 def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
@@ -114,6 +111,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--landing-schema", required=True)
     parser.add_argument("--bronze-schema", required=True)
+    # TODO(#45): a required --ops-schema, passed on to bronze_paths.
     args = parser.parse_args(argv)
 
     paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema)

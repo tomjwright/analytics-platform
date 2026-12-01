@@ -42,6 +42,24 @@ def test_tasks_run_bronze_then_record_then_dbt():
     assert tasks["dbt"]["depends_on"] == [{"task_key": "record_gold_versions"}]
 
 
+def test_bronze_is_told_where_the_pipelines_own_storage_is():
+    parameters = tracer_job()["bronze_customers"]["spark_python_task"]["parameters"]
+    assert parameters[parameters.index("--ops-schema") + 1] == "${resources.schemas.ops.name}"
+
+
+def test_the_ops_schema_has_a_volume_for_the_pipelines_bookmarks():
+    storage = yaml.safe_load((ROOT / "resources" / "pipeline" / "storage.yml").read_text())["resources"]
+    checkpoints = [volume for volume in storage["volumes"].values() if volume["name"] == "checkpoints"]
+    assert checkpoints == [
+        {
+            "catalog_name": "${var.catalog}",
+            "schema_name": "${resources.schemas.ops.name}",
+            "name": "checkpoints",
+            "volume_type": "MANAGED",
+        }
+    ]
+
+
 def test_dbt_task_builds_the_project_for_the_deployed_target():
     dbt_task = tracer_job()["dbt"]["dbt_task"]
     assert dbt_task["project_directory"] == "../../dbt"
