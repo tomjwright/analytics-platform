@@ -67,6 +67,7 @@ def copy_bookmarks(old: Path, new: Path) -> bool:
         return False
     partial = new.with_name(f"{new.name}.part")
     shutil.rmtree(partial, ignore_errors=True)
+    partial.mkdir(parents=True)
     for file in old.rglob("*"):
         if file.is_file():
             target = partial / file.relative_to(old)

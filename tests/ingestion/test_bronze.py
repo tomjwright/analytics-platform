@@ -144,6 +144,14 @@ def test_the_move_works_where_folders_have_no_timestamps(tmp_path, old_bookmarks
     assert (new / "sources" / "0" / "files.db").read_text() == "customers_2017-01-01.csv"
 
 
+def test_the_move_copies_an_empty_bookmark_folder(tmp_path):
+    old = tmp_path / "old"
+    (old / "sources").mkdir(parents=True)
+    new = tmp_path / "new"
+    assert copy_bookmarks(old, new) is True
+    assert new.is_dir()
+
+
 def test_a_brand_new_environment_has_nothing_to_move(tmp_path):
     new = tmp_path / "new"
     assert copy_bookmarks(tmp_path / "never_existed", new) is False
