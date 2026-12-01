@@ -40,15 +40,15 @@ class BronzePaths:
 
 
 def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_schema: str) -> BronzePaths:
-    """Where the customers stream reads, writes, and keeps its bookmarks.
-
-    TODO(#45): the bookmarks (checkpoint and schema_location) move out of the source's landing
-    volume into the pipeline's own `checkpoints` volume, in the ops schema:
-    - source and table: unchanged, see the old version in git (`git show main:<this file>`).
-    - checkpoint:      /Volumes/<catalog>/<ops_schema>/checkpoints/bronze_customers/checkpoint
-    - schema_location: /Volumes/<catalog>/<ops_schema>/checkpoints/bronze_customers/schema
-    """
-    raise NotImplementedError
+    """Where the customers stream reads, writes, and keeps its bookmarks."""
+    landing_volume = f"/Volumes/{catalog}/{landing_schema}/files/customers"
+    ops_volume = f"/Volumes/{catalog}/{ops_schema}/checkpoints/bronze_customers"
+    return BronzePaths(
+        source=landing_volume,
+        table=f"{catalog}.{bronze_schema}.customers",
+        checkpoint=f"{ops_volume}/checkpoint",
+        schema_location=f"{ops_volume}/schema",
+    )
 
 
 def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
@@ -111,10 +111,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--landing-schema", required=True)
     parser.add_argument("--bronze-schema", required=True)
-    # TODO(#45): a required --ops-schema, passed on to bronze_paths.
+    parser.add_argument("--ops-schema", required=True)
     args = parser.parse_args(argv)
 
-    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema)
+    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema)
     spark = SparkSession.builder.getOrCreate()
     ingest(spark, paths)
     log = {"event": "bronze_ingest", "table": paths.table, "rows": spark.table(paths.table).count()}
