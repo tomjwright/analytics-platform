@@ -1,29 +1,6 @@
-# Ticket 42: the simulated upstream system. It is not part of the pipeline: in real life another
-# team owns it and exports on its own schedule. Its state lives in its own schema and volume,
-# never in the landing zone the pipeline reads.
+# Ticket 42: the simulated upstream's daily export. Another team would own this in real life.
+# Storage is in storage.yml; the files land in the pipeline's landing volume.
 resources:
-  schemas:
-    source_system:
-      catalog_name: ${var.catalog}
-      name: ${var.schema_separator}source_system
-      comment: The simulated upstream system's own storage. The pipeline never reads it.
-
-  volumes:
-    source_state:
-      catalog_name: ${var.catalog}
-      schema_name: ${resources.schemas.source_system.name}
-      name: state
-      volume_type: MANAGED
-
-  # TODO(ticket 42): add the `source_system` job.
-  # - One task that runs ../../src/source_system/customer_drops.py, like the old
-  #   generate_customer_drop task in ../pipeline/customer_tracer_job.yml (copy it, then delete it there).
-  # - Parameters: --run-date "{{job.start_time.iso_date}}" (the day the run started),
-  #   --out the landing volume, and --state and --cache in the source_state volume above, e.g.
-  #   /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/state.json.
-  # - A daily `schedule:` in UTC, before customer_tracer's. Docs:
-  #   https://docs.databricks.com/aws/en/dev-tools/bundles/resources#job (search "schedule")
-  # - Its own `environments:` entry with the wheel, as customer_tracer has.
   jobs:
     source_system:
       name: source_system
