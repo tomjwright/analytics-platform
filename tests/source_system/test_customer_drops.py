@@ -196,6 +196,27 @@ def test_an_interrupted_download_is_not_cached(tmp_path, monkeypatch):
     assert download("f.csv", cache, base_url=source.as_uri()).read_text() == "a,b\n"
 
 
+def test_two_downloads_at_once_never_share_a_temporary_file(tmp_path, monkeypatch):
+    # The Customer and Order feeds run in parallel and share the cache, so both can miss it at once.
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "f.csv").write_text("a,b\n")
+    cache = tmp_path / "cache"
+    targets = []
+    real_urlretrieve = urllib.request.urlretrieve
+
+    def recording(url, filename):
+        targets.append(filename)
+        return real_urlretrieve(url, filename)
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", recording)
+    download("f.csv", cache, base_url=source.as_uri())
+    (cache / "f.csv").unlink()
+    download("f.csv", cache, base_url=source.as_uri())
+    assert len(set(targets)) == 2
+    assert all(Path(target).parent == cache for target in targets)
+
+
 def test_download_refuses_plain_http(tmp_path):
     with pytest.raises(ValueError, match="refusing"):
         download("f.csv", tmp_path, base_url="http://example.com")

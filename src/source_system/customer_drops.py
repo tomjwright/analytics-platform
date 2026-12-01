@@ -14,6 +14,7 @@ import json
 import random
 import sys
 import urllib.request
+import uuid
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -55,7 +56,8 @@ def download(name: str, cache_dir: Path, base_url: str = OLIST_URL) -> Path:
     if not path.exists():
         cache_dir.mkdir(parents=True, exist_ok=True)
         # Download beside the target, then rename: an interrupted download never looks cached.
-        partial = path.with_name(f"{name}.part")
+        # Each download gets its own temporary name, so feeds downloading at once never collide.
+        partial = path.with_name(f"{name}.{uuid.uuid4().hex}.part")
         urllib.request.urlretrieve(url, partial)  # noqa: S310  # nosemgrep: dynamic-urllib-use-detected
         partial.replace(path)
     return path
