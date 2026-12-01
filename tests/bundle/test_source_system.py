@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LANDING = "/Volumes/${var.catalog}/${resources.schemas.landing.name}/files"
-SOURCE_VOLUME = "/Volumes/${var.catalog}/${resources.schemas.source_system.name}/state"
+SOURCE_VOLUME = "/Volumes/${var.catalog}/${resources.schemas.source.name}/state"
 
 
 def resources():
@@ -39,7 +39,7 @@ def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume():
 
 def test_the_source_keeps_its_state_and_cache_in_its_own_volume():
     volume = resources()["volumes"]["source_state"]
-    assert volume["schema_name"] == "${resources.schemas.source_system.name}"
+    assert volume["schema_name"] == "${resources.schemas.source.name}"
     assert volume["name"] == "state"
     assert argument(source_parameters(), "--state").startswith(f"{SOURCE_VOLUME}/")
     assert argument(source_parameters(), "--cache").startswith(f"{SOURCE_VOLUME}/")

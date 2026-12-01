@@ -19,9 +19,9 @@ resources:
               - --out
               - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
               - --state
-              - /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/state.json
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/state.json
               - --cache
-              - /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/cache
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/cache
       environments:
         - environment_key: python_env
           spec:

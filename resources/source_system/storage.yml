@@ -3,7 +3,7 @@
 # never in the landing zone the pipeline reads.
 resources:
   schemas:
-    source_system:
+    source:
       catalog_name: ${var.catalog}
       name: ${var.schema_separator}source_system
       comment: The simulated upstream system's own storage. The pipeline never reads it.
@@ -11,6 +11,6 @@ resources:
   volumes:
     source_state:
       catalog_name: ${var.catalog}
-      schema_name: ${resources.schemas.source_system.name}
+      schema_name: ${resources.schemas.source.name}
       name: state
       volume_type: MANAGED
