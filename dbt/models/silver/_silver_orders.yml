@@ -50,6 +50,9 @@ models:
 unit_tests:
   - name: stg_orders_keeps_the_latest_status
     model: stg_orders
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: source('bronze', 'orders')
         rows:
@@ -62,6 +65,9 @@ unit_tests:
 
   - name: stg_orders_breaks_ties_by_ingest_time_then_file
     model: stg_orders
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: source('bronze', 'orders')
         rows:
@@ -76,6 +82,9 @@ unit_tests:
 
   - name: stg_orders_drops_malformed_rows
     model: stg_orders
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: source('bronze', 'orders')
         rows:
@@ -137,6 +146,9 @@ unit_tests:
 
   - name: stg_order_items_casts_and_dedupes
     model: stg_order_items
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: source('bronze', 'order_items')
         rows:
@@ -165,6 +177,9 @@ unit_tests:
 
   - name: stg_payments_casts_and_dedupes
     model: stg_payments
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: source('bronze', 'payments')
         rows:
