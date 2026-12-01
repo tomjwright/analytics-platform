@@ -1,0 +1,29 @@
+# Ticket 42: the simulated upstream's daily export. Another team would own this in real life.
+# Storage is in storage.yml; the files land in the pipeline's landing volume.
+resources:
+  jobs:
+    source_system:
+      name: source_system
+      schedule:
+        quartz_cron_expression: "0 0 2 * * ?"
+        timezone_id: UTC
+      tasks:
+        - task_key: generate_customer_drop
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/source_system/customer_drops.py
+            parameters:
+              - --run-date
+              - "{{job.start_time.iso_date}}"
+              - --out
+              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
+              - --state
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/state.json
+              - --cache
+              - /Volumes/${var.catalog}/${resources.schemas.source.name}/state/cache
+      environments:
+        - environment_key: python_env
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../../dist/*.whl

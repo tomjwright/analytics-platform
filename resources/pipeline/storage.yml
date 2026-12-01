@@ -1,0 +1,30 @@
+# The pipeline's storage. Jobs reference it by name, e.g. ${resources.schemas.landing.name}.
+# `bundle deploy` creates it, so nothing is clicked in the UI. In dev, the `name_prefix` preset
+# in databricks.yml turns `landing` into `dbt_<you>_landing`.
+resources:
+  schemas:
+    landing:
+      catalog_name: ${var.catalog}
+      name: ${var.schema_separator}landing
+      comment: File Drops land here, in the `files` volume.
+    bronze:
+      catalog_name: ${var.catalog}
+      name: ${var.schema_separator}bronze
+      comment: Raw rows from every File Drop, plus ingest metadata.
+    # Platform plumbing that isn't Customer data: build artifacts now, run logs and monitoring later.
+    ops:
+      catalog_name: ${var.catalog}
+      name: ${var.schema_separator}ops
+      comment: Build artifacts (staging's dbt manifest) for slim CI.
+
+  volumes:
+    landing_files:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: files
+      volume_type: MANAGED
+    artifacts:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.ops.name}
+      name: artifacts
+      volume_type: MANAGED

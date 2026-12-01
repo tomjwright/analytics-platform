@@ -1,45 +1,14 @@
 # Ticket 04's tracer slice: File Drop -> Bronze -> stg_customers -> dim_customer.
-# The schemas and the volume are created by `bundle deploy`, so nothing is clicked in the UI.
-# In dev, the `name_prefix` preset in databricks.yml turns `landing` into `dbt_<you>_landing`.
+# Ticket 42: it starts when the source's file lands, and only ingests. Storage is in storage.yml.
 resources:
-  schemas:
-    landing:
-      catalog_name: ${var.catalog}
-      name: ${var.schema_separator}landing
-      comment: File Drops land here, in the `files` volume.
-    bronze:
-      catalog_name: ${var.catalog}
-      name: ${var.schema_separator}bronze
-      comment: Raw rows from every File Drop, plus ingest metadata.
-
-  volumes:
-    landing_files:
-      catalog_name: ${var.catalog}
-      schema_name: ${resources.schemas.landing.name}
-      name: files
-      volume_type: MANAGED
-
   jobs:
     customer_tracer:
       name: customer_tracer
+      trigger:
+        file_arrival:
+          url: /Volumes/${var.catalog}/${resources.schemas.landing.name}/files/customers/
       tasks:
-        - task_key: generate_customer_drop
-          environment_key: python_env
-          spark_python_task:
-            python_file: ../../src/source_system/customer_drops.py
-            parameters:
-              - --start
-              - "2017-01-01"
-              - --days
-              - "1"
-              - --out
-              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files
-              - --cache
-              - /Volumes/${var.catalog}/${resources.schemas.landing.name}/files/_olist
-
         - task_key: bronze_customers
-          depends_on:
-            - task_key: generate_customer_drop
           environment_key: python_env
           spark_python_task:
             python_file: ../../src/analytics_platform/ingestion/bronze.py
@@ -75,7 +44,7 @@ resources:
             project_directory: ../../dbt
             profiles_directory: .
           environment_key: dbt_env
-              
+
       environments:
         - environment_key: python_env
           spec:

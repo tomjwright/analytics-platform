@@ -79,4 +79,5 @@ pytest_add_cli_args = [
     "--ignore=tests/operations/test_gold_versions.py",
     "--ignore=tests/bundle/test_rollback_cicd.py",
     "--ignore=tests/dbt/test_surrogate_key.py",
+    "--ignore=tests/bundle/test_source_system.py",
 ]

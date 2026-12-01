@@ -1,8 +1,8 @@
-"""The Customer File Drop chaos generator."""
+"""The simulated upstream system: the Customer File Drop chaos generator."""
 
 import json
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,11 +10,18 @@ import pytest
 from source_system.customer_drops import (
     FAULTS,
     ChaosRates,
+    Customer,
+    SourceState,
+    advance,
+    business_date,
+    days_to_export,
     download,
     generate,
     load_customers,
+    load_state,
     main,
     malform,
+    save_state,
     write_drop,
 )
 
@@ -194,23 +201,132 @@ def test_download_refuses_plain_http(tmp_path):
         download("f.csv", tmp_path, base_url="http://example.com")
 
 
-def test_main_writes_one_drop_per_day_and_logs_it(olist, tmp_path, capsys):
-    out = tmp_path / "landing"
-    assert main(["--start", "2017-01-01", "--days", "2", "--out", str(out), "--cache", str(olist)]) == 0
+LAUNCH = date(2026, 12, 1)
+CHAOS = ["--duplicate-rate", "0.3", "--malformed-rate", "0.3", "--address-change-rate", "0.5"]
+
+
+def run_source(olist, root, run_date, *extra):
+    """One scheduled run of the source system, with its landing zone and state under root."""
+    args = ["--run-date", run_date.isoformat(), "--launch-date", LAUNCH.isoformat(), "--start", DAY_1.isoformat()]
+    args += ["--out", str(root / "landing"), "--state", str(root / "source" / "state.json"), "--cache", str(olist)]
+    return main([*args, *extra])
+
+
+def exported(root):
+    return {path.name: path.read_bytes() for path in sorted((root / "landing").rglob("*.csv"))}
+
+
+def test_the_launch_day_maps_to_the_first_business_day():
+    assert business_date(LAUNCH, LAUNCH, DAY_1) == DAY_1
+
+
+def test_each_real_day_after_launch_is_one_business_day_later():
+    assert business_date(LAUNCH + timedelta(days=45), LAUNCH, DAY_1) == DAY_1 + timedelta(days=45)
+
+
+def test_a_run_before_launch_has_no_business_day():
+    with pytest.raises(ValueError, match=r"."):
+        business_date(LAUNCH - timedelta(days=1), LAUNCH, DAY_1)
+
+
+def test_a_new_source_exports_from_the_first_business_day():
+    assert days_to_export(None, DAY_1, date(2017, 1, 3)) == [DAY_1, DAY_2, date(2017, 1, 3)]
+
+
+def test_the_window_starts_the_day_after_the_watermark():
+    assert days_to_export(DAY_2, DAY_1, date(2017, 1, 4)) == [date(2017, 1, 3), date(2017, 1, 4)]
+
+
+@pytest.mark.parametrize("watermark", [date(2017, 1, 4), date(2017, 1, 5)])
+def test_a_caught_up_source_has_nothing_to_export(watermark):
+    assert days_to_export(watermark, DAY_1, date(2017, 1, 4)) == []
+
+
+def test_a_source_with_no_state_file_starts_empty(tmp_path):
+    assert load_state(tmp_path / "missing" / "state.json") == SourceState()
+
+
+def test_the_state_survives_a_save_and_load(tmp_path):
+    moved = Customer("alice", "20040", "rio de janeiro", "RJ", DAY_2)
+    state = SourceState(last_exported=DAY_2, customers={"alice": moved})
+    path = tmp_path / "source" / "state.json"
+    save_state(path, state)
+    assert load_state(path) == state
+    assert [p.name for p in path.parent.iterdir()] == ["state.json"]
+
+
+def test_advance_moves_the_watermark_and_leaves_the_old_state_alone(customers):
+    before = SourceState()
+    after, rows = advance(before, customers, DAY_1, NO_CHAOS, seed=1)
+    assert before == SourceState()
+    assert after.last_exported == DAY_1
+    assert ids(rows) == ["alice", "carla"]
+
+
+def test_a_days_export_depends_only_on_the_state_and_the_date(customers):
+    rates = ChaosRates(duplicate=0.3, malformed=0.3, address_change=0.5)
+    state, _ = advance(SourceState(), customers, DAY_1, rates, seed=1)
+    assert advance(state, customers, DAY_2, rates, seed=1) == advance(state, customers, DAY_2, rates, seed=1)
+
+
+def test_the_launch_run_exports_the_first_business_day_and_logs_it(olist, tmp_path, capsys):
+    assert run_source(olist, tmp_path, LAUNCH) == 0
     logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [log["ingest_date"] for log in logs] == ["2017-01-01", "2017-01-02"]
-    assert logs[0]["event"] == "customer_drop"
-    assert sorted(p.name for p in (out / "customers").iterdir()) == ["ingest_date=2017-01-01", "ingest_date=2017-01-02"]
+    assert [(log["event"], log["ingest_date"]) for log in logs] == [("customer_drop", "2017-01-01")]
+    assert list(exported(tmp_path)) == ["customers_2017-01-01.csv"]
 
 
-def test_main_defaults_to_one_day(olist, tmp_path, capsys):
-    assert main(["--start", "2017-01-01", "--out", str(tmp_path), "--cache", str(olist)]) == 0
-    assert len(capsys.readouterr().out.splitlines()) == 1
+def test_rerunning_the_same_day_exports_nothing(olist, tmp_path, capsys):
+    run_source(olist, tmp_path, LAUNCH)
+    first = exported(tmp_path)
+    assert first
+    capsys.readouterr()
+    assert run_source(olist, tmp_path, LAUNCH) == 0
+    assert capsys.readouterr().out == ""
+    assert exported(tmp_path) == first
 
 
-@pytest.mark.parametrize("missing", ["--start", "--out"])
-def test_main_requires_start_and_out(olist, tmp_path, missing):
-    args = {"--start": "2017-01-01", "--out": str(tmp_path), "--cache": str(olist)}
+def test_skipped_days_are_caught_up_by_the_next_run(olist, tmp_path, capsys):
+    run_source(olist, tmp_path, LAUNCH)
+    capsys.readouterr()
+    run_source(olist, tmp_path, LAUNCH + timedelta(days=3))
+    logs = [json.loads(line)["ingest_date"] for line in capsys.readouterr().out.splitlines()]
+    assert logs == ["2017-01-02", "2017-01-03", "2017-01-04"]
+
+
+def test_daily_runs_and_one_catch_up_run_export_the_same_bytes(olist, tmp_path):
+    for offset in range(4):
+        run_source(olist, tmp_path / "daily", LAUNCH + timedelta(days=offset), *CHAOS)
+    run_source(olist, tmp_path / "catch_up", LAUNCH + timedelta(days=3), *CHAOS)
+    assert len(exported(tmp_path / "daily")) == 4
+    assert exported(tmp_path / "daily") == exported(tmp_path / "catch_up")
+
+
+def test_the_source_never_re_exports_a_day_its_watermark_has_passed(olist, tmp_path):
+    run_source(olist, tmp_path, LAUNCH)
+    assert exported(tmp_path)
+    for path in (tmp_path / "landing").rglob("*.csv"):
+        path.unlink()
+    run_source(olist, tmp_path, LAUNCH)
+    assert exported(tmp_path) == {}
+
+
+def test_the_source_keeps_its_state_outside_the_landing_zone(olist, tmp_path):
+    run_source(olist, tmp_path, LAUNCH)
+    assert load_state(tmp_path / "source" / "state.json").last_exported == DAY_1
+    assert [p.name for p in (tmp_path / "landing").iterdir()] == ["customers"]
+
+
+def test_a_run_before_launch_fails_loudly(olist, tmp_path):
+    with pytest.raises(ValueError, match=r"."):
+        run_source(olist, tmp_path, LAUNCH - timedelta(days=1))
+    assert not (tmp_path / "landing").exists()
+
+
+@pytest.mark.parametrize("missing", ["--run-date", "--out", "--state"])
+def test_main_requires_run_date_out_and_state(olist, tmp_path, missing):
+    args = {"--run-date": "2026-12-01", "--out": str(tmp_path), "--state": str(tmp_path / "s.json")}
+    args["--cache"] = str(olist)
     del args[missing]
     with pytest.raises(SystemExit):
         main([part for pair in args.items() for part in pair])

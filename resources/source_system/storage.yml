@@ -1,0 +1,16 @@
+# Ticket 42: the simulated upstream system. It is not part of the pipeline: in real life another
+# team owns it and exports on its own schedule. Its state lives in its own schema and volume,
+# never in the landing zone the pipeline reads.
+resources:
+  schemas:
+    source:
+      catalog_name: ${var.catalog}
+      name: ${var.schema_separator}source_system
+      comment: The simulated upstream system's own storage. The pipeline never reads it.
+
+  volumes:
+    source_state:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.source.name}
+      name: state
+      volume_type: MANAGED

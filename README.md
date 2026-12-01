@@ -13,7 +13,8 @@ src/
   source_system/          a simulated upstream system; the pipeline only reads the files it writes
 dbt/                      Silver and Gold models, tests and macros
 resources/
-  pipeline/               bundle jobs, schemas and volumes for the pipeline
+  pipeline/               the pipeline's jobs (*_job.yml) and storage (storage.yml)
+  source_system/          the simulated upstream's own job and storage
 databricks.yml            the bundle: targets dev, staging and prod
 tests/                    mirrors src/, plus dbt/ (macros) and bundle/ (YAML and workflow contracts)
 docs/                     ADRs, the interview log and postmortems
