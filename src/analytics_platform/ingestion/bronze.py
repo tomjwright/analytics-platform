@@ -148,17 +148,17 @@ def create_empty_table(spark: SparkSession, feed: Feed, table: str) -> None:
     """Create the feed's Bronze table with no rows, unless it already exists.
 
     So dbt finds the table even before the source has sent its first file (#47)."""
-    schema = StructType(feed.schema.fields + 
-                [StructField("_rescued_data", StringType(), True),
-                StructField("_source_file", StringType(), False),
-                StructField("_ingested_at", TimestampType(), True),
-                StructField("_file_drop_date", DateType(), True)]
-                )
-    spark.createDataFrame([], schema) \
-        .write \
-        .mode("ignore") \
-        .partitionBy("_file_drop_date") \
-        .saveAsTable(table)
+    schema = StructType(
+        [
+            *feed.schema.fields,
+            StructField("_rescued_data", StringType(), True),
+            StructField("_source_file", StringType(), False),
+            StructField("_ingested_at", TimestampType(), True),
+            StructField("_file_drop_date", DateType(), True),
+        ]
+    )
+    spark.createDataFrame([], schema).write.mode("ignore").partitionBy("_file_drop_date").saveAsTable(table)
+
 
 def ingest(spark: SparkSession, feed: Feed, paths: BronzePaths, auto_loader: bool = True) -> None:
 
