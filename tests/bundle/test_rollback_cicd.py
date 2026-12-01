@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
@@ -20,7 +20,7 @@ def runs(job_def):
 
 
 def bundle_job(name):
-    for path in sorted((ROOT / "resources").glob("*.yml")):
+    for path in sorted((ROOT / "resources").glob("*/*.yml")):
         jobs = (yaml.safe_load(path.read_text()).get("resources") or {}).get("jobs") or {}
         if name in jobs:
             return jobs[name]
@@ -98,7 +98,7 @@ def test_gold_versions_are_recorded_after_bronze_and_before_dbt():
     assert record["depends_on"] == [{"task_key": "bronze_customers"}]
     assert task(tracer, "dbt")["depends_on"] == [{"task_key": "record_gold_versions"}]
     params = record["spark_python_task"]["parameters"]
-    assert record["spark_python_task"]["python_file"] == "../src/analytics_platform/gold_versions.py"
+    assert record["spark_python_task"]["python_file"] == "../../src/analytics_platform/operations/gold_versions.py"
     assert params[0] == "record"
     assert params[params.index("--run-id") + 1] == "{{job.run_id}}"
     assert params[params.index("--ops-schema") + 1] == "${resources.schemas.ops.name}"
@@ -122,7 +122,7 @@ def test_dev_points_gold_schema_at_its_own_gold():
 def test_wheel_is_packaged():
     for job in ["customer_tracer", "restore_gold"]:
         envs = {env["environment_key"]: env["spec"] for env in bundle_job(job)["environments"]}
-        assert "../dist/*.whl" in envs["python_env"]["dependencies"], job
+        assert "../../dist/*.whl" in envs["python_env"]["dependencies"], job
 
 
 def test_the_drill_postmortem_is_written():

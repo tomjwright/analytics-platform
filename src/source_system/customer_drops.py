@@ -4,7 +4,7 @@ Replays Olist Customers as one full CSV snapshot per day: a Customer appears fro
 day of their first Order. Duplicates, malformed rows and address changes are injected at
 seeded rates, so the same arguments always give byte-identical File Drops.
 
-Usage: python -m analytics_platform.customer_drops --start 2017-01-01 --days 7 --out data/landing
+Usage: python -m source_system.customer_drops --start 2017-01-01 --days 7 --out data/landing
 """
 
 import argparse

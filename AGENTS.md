@@ -25,7 +25,7 @@ Single-context: `GLOSSARY.md` at the root and `docs/adr/` (created lazily by `/d
 Run these before committing and before opening a PR. CI runs the same commands in `.github/workflows/pr.yml`.
 
 ```bash
-uv run python -m analytics_platform.naming "$(git branch --show-current)" "<type>: <summary>"
+uv run python -m analytics_platform.delivery.naming "$(git branch --show-current)" "<type>: <summary>"
 uv run ruff check .
 uv run ruff format --check .
 uv run sqlfluff lint dbt

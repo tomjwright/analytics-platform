@@ -12,12 +12,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DBT = ROOT / "dbt"
 
 
 def tracer_job():
-    resources = yaml.safe_load((ROOT / "resources" / "customer_tracer_job.yml").read_text())["resources"]
+    resources = yaml.safe_load((ROOT / "resources" / "pipeline" / "customer_tracer_job.yml").read_text())["resources"]
     return {task["task_key"]: task for task in resources["jobs"]["customer_tracer"]["tasks"]}
 
 
@@ -44,7 +44,7 @@ def test_tasks_run_generate_then_bronze_then_record_then_dbt():
 
 def test_dbt_task_builds_the_project_for_the_deployed_target():
     dbt_task = tracer_job()["dbt"]["dbt_task"]
-    assert dbt_task["project_directory"] == "../dbt"
+    assert dbt_task["project_directory"] == "../../dbt"
     # Databricks only reads our profiles.yml when no warehouse_id is set on the task.
     assert dbt_task["profiles_directory"] == "."
     assert "warehouse_id" not in dbt_task

@@ -12,7 +12,7 @@ import sys
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import current_timestamp
 
-from analytics_platform.rollback import restore_statements, versions_for_run
+from analytics_platform.operations.rollback import restore_statements, versions_for_run
 
 VERSIONS_SCHEMA = "run_id string, table_name string, version bigint"
 

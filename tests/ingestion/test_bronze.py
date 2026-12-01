@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from analytics_platform.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, ingest
-from analytics_platform.customer_drops import write_drop
+from analytics_platform.ingestion.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, ingest
+from source_system.customer_drops import write_drop
 
 DAY_1 = date(2017, 1, 1)
 DAY_2 = date(2017, 1, 2)

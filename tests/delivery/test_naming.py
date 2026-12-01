@@ -1,6 +1,6 @@
 import pytest
 
-from analytics_platform.naming import is_valid_branch_name, is_valid_pr_title, main
+from analytics_platform.delivery.naming import is_valid_branch_name, is_valid_pr_title, main
 
 
 @pytest.mark.parametrize(

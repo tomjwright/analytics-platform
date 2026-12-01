@@ -7,7 +7,7 @@ import uuid
 
 import pytest
 
-from analytics_platform.gold_versions import gold_tables, record, restore
+from analytics_platform.operations.gold_versions import gold_tables, record, restore
 
 CATALOG = "spark_catalog"
 
