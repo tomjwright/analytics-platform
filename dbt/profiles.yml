@@ -7,7 +7,10 @@ analytics_platform:
       type: databricks
       host: "{{ env_var('DBT_HOST', 'dbc-c2df7d53-3a0b.cloud.databricks.com') }}"
       http_path: /sql/1.0/warehouses/63496ac182465c07
-      token: "{{ env_var('DBT_ACCESS_TOKEN', 'placeholder') }}"
+      # The job injects DBT_ACCESS_TOKEN. Locally there's none, so dbt logs you in through the
+      # browser once (OAuth U2M) and refreshes the login itself after that.
+      token: "{{ env_var('DBT_ACCESS_TOKEN', '') }}"
+      auth_type: oauth
       catalog: dev
       # dbt_<you>: the job passes --vars "{dev_user: ...}"; locally, export DBT_DEV_USER.
       schema: "dbt_{{ var('dev_user', env_var('DBT_DEV_USER', 'dev')) }}"
