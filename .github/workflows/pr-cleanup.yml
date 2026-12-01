@@ -30,10 +30,10 @@ jobs:
       - name: Drop this PR's schemas
         # TODO(ticket 05):
         # - `databricks schemas list staging -o json` lists staging's schemas as JSON.
-        # - Pipe that into `uv run python -m analytics_platform.cicd drop-list "$PR_NUMBER"`.
+        # - Pipe that into `uv run python -m analytics_platform.delivery.cicd drop-list "$PR_NUMBER"`.
         # - Delete each name it prints: `databricks schemas delete "staging.<name>" --force`
         #   (--force because the schemas still hold tables). Hint: `| while read -r name; do ...; done`.
         run: |
-          databricks schemas list staging -o json | uv run python -m analytics_platform.cicd drop-list "$PR_NUMBER" | while read -r name; do
+          databricks schemas list staging -o json | uv run python -m analytics_platform.delivery.cicd drop-list "$PR_NUMBER" | while read -r name; do
             databricks schemas delete "staging.$name" --force
           done

@@ -11,7 +11,7 @@ resources:
         - task_key: restore_gold
           environment_key: python_env
           spark_python_task:
-            python_file: ../src/analytics_platform/gold_versions.py
+            python_file: ../../src/analytics_platform/operations/gold_versions.py
             parameters:
               - restore
               - --catalog
@@ -27,4 +27,4 @@ resources:
           spec:
             environment_version: "6"
             dependencies:
-              - ../dist/*.whl
+              - ../../dist/*.whl

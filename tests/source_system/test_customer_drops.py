@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics_platform.customer_drops import (
+from source_system.customer_drops import (
     FAULTS,
     ChaosRates,
     download,

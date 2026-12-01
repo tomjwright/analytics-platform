@@ -1,10 +1,10 @@
 """Helpers the CI/CD workflows call, kept in Python so they are unit-tested (ticket 05).
 
 Usage (from the repo root):
-    python -m analytics_platform.cicd build <state_dir>          # slim CI: dbt build into ci_pr_<n>_*
-    python -m analytics_platform.cicd drop-list <pr_number>      # stdin: `databricks schemas list -o json`
-    python -m analytics_platform.cicd tag <sha> <yyyy-mm-dd>     # prints prod-<date>-<short sha>
-    python -m analytics_platform.cicd check-tag <tag>            # exit 1 unless it's a prod-* tag (ticket 06)
+    python -m analytics_platform.delivery.cicd build <state_dir>          # slim CI: dbt build into ci_pr_<n>_*
+    python -m analytics_platform.delivery.cicd drop-list <pr_number>      # stdin: `databricks schemas list -o json`
+    python -m analytics_platform.delivery.cicd tag <sha> <yyyy-mm-dd>     # prints prod-<date>-<short sha>
+    python -m analytics_platform.delivery.cicd check-tag <tag>            # exit 1 unless it's a prod-* tag (ticket 06)
 """
 
 import json
@@ -14,9 +14,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from analytics_platform.rollback import is_prod_tag
+from analytics_platform.operations.rollback import is_prod_tag
 
-DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
+DBT_DIR = Path(__file__).resolve().parents[3] / "dbt"
 
 
 def build_args(state_dir: Path) -> list[str]:

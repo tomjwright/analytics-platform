@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def bundle():
@@ -17,10 +17,6 @@ def bundle():
 
 def deploy_workflow():
     return yaml.safe_load((ROOT / ".github" / "workflows" / "deploy.yml").read_text())
-
-
-def hello_job():
-    return yaml.safe_load((ROOT / "resources" / "hello_job.yml").read_text())["resources"]["jobs"]["hello"]
 
 
 def test_every_environment_has_a_target_with_its_own_catalog():
@@ -42,14 +38,21 @@ def test_staging_and_prod_run_as_different_principals():
     assert targets["staging"]["run_as"] != targets["prod"]["run_as"]
 
 
-def test_hello_job_runs_the_hello_task_serverless_with_the_target_catalog():
-    job = hello_job()
-    (task,) = job["tasks"]
-    assert task["spark_python_task"]["python_file"].endswith("hello.py")
-    assert "${var.catalog}" in task["spark_python_task"]["parameters"]
-    assert "environment_key" in task
-    assert "new_cluster" not in task
-    assert "job_cluster_key" not in task
+def bundle_tasks():
+    for path in sorted((ROOT / "resources").glob("*/*.yml")):
+        jobs = (yaml.safe_load(path.read_text()).get("resources") or {}).get("jobs") or {}
+        for name, job in jobs.items():
+            for task in job["tasks"]:
+                yield name, task
+
+
+def test_every_job_task_runs_serverless():
+    tasks = list(bundle_tasks())
+    assert tasks
+    for name, task in tasks:
+        assert "environment_key" in task, (name, task["task_key"])
+        assert "new_cluster" not in task, (name, task["task_key"])
+        assert "job_cluster_key" not in task, (name, task["task_key"])
 
 
 def test_deploy_runs_on_merge_to_main():

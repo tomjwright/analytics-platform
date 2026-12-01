@@ -10,7 +10,7 @@ from pathlib import Path
 import jinja2
 import pytest
 
-MACRO = Path(__file__).resolve().parent.parent / "dbt" / "macros" / "surrogate_key.sql"
+MACRO = Path(__file__).resolve().parents[2] / "dbt" / "macros" / "surrogate_key.sql"
 
 
 def surrogate_key_sql(columns, source_system):

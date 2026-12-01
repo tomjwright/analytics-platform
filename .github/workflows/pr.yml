@@ -48,7 +48,7 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref }}
           TITLE: ${{ github.event.pull_request.title }}
-        run: uv run --no-dev python -m analytics_platform.naming "$BRANCH" "$TITLE"
+        run: uv run --no-dev python -m analytics_platform.delivery.naming "$BRANCH" "$TITLE"
 
   lint:
     runs-on: ubuntu-latest
@@ -168,4 +168,4 @@ jobs:
           mkdir -p state 
           databricks fs cp dbfs:/Volumes/staging/ops/artifacts/manifest.json state/manifest.json || echo "No manifest yet"
       - name: Build the changed models
-        run: uv run python -m analytics_platform.cicd build state
+        run: uv run python -m analytics_platform.delivery.cicd build state

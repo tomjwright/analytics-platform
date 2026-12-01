@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
@@ -57,7 +57,7 @@ def test_workflows_run_every_gate():
         "codeql",
         "actionlint",
         "zizmor",
-        "analytics_platform.naming",
+        "analytics_platform.delivery.naming",
     ]
     missing = [gate for gate in gates if gate not in text.lower()]
     assert missing == []

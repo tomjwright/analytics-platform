@@ -88,5 +88,5 @@ jobs:
             GH_TOKEN: ${{ github.token }}
           run: |
             GITHUB_SHA=$(git rev-parse HEAD)
-            tag=$(uv run python -m analytics_platform.cicd tag "$GITHUB_SHA" "$(date -u +%F)")
+            tag=$(uv run python -m analytics_platform.delivery.cicd tag "$GITHUB_SHA" "$(date -u +%F)")
             gh release create "$tag" --target "$GITHUB_SHA" --generate-notes --latest
