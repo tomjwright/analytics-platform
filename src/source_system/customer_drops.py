@@ -172,7 +172,9 @@ def business_date(run_date: date, launch_date: date, start: date) -> date:
     - Keep it pure: no date.today(). The job passes the run date in, so any day can be rerun.
     - A run before launch_date has no business date. Raise ValueError rather than return a day before start.
     """
-    raise NotImplementedError
+    if run_date < launch_date:
+        raise ValueError("Run date is before launch date")
+    return start + (run_date - launch_date)
 
 
 def days_to_export(last_exported: date | None, start: date, end: date) -> list[date]:
@@ -183,7 +185,13 @@ def days_to_export(last_exported: date | None, start: date, end: date) -> list[d
     - Already exported up to end or later: nothing to do, so [].
     - timedelta(days=1) steps one day; `range` only works on integers.
     """
-    raise NotImplementedError
+    if last_exported is None:
+        int_dates = (end - start).days + 1
+        return [start + timedelta(days=i) for i in range(int_dates)]
+    if last_exported >= end:
+        return []
+    int_dates = (end - last_exported).days
+    return [last_exported + timedelta(days=i) for i in range(1,int_dates+1)]
 
 
 def save_state(path: Path, state: SourceState) -> None:
@@ -196,7 +204,7 @@ def save_state(path: Path, state: SourceState) -> None:
     - Write beside the target, then rename, as `download` does: a crash mid-write must never
       leave a half-written state file for the next run to read.
     """
-    raise NotImplementedError
+    
 
 
 def load_state(path: Path) -> SourceState:
