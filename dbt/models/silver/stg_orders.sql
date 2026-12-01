@@ -92,7 +92,7 @@ final as (
         _ingested_at,
         _source_file
     from candidates
-    qualify row_number() over (partition by order_id order by _ingested_at desc, _source_file desc) = 1
+    qualify row_number() over (partition by order_id order by updated_at desc, _ingested_at desc, _source_file desc) = 1
 )
 
 select
