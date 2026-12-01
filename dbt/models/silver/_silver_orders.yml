@@ -1,0 +1,205 @@
+# Silver for the Order feeds (#10). Each stg_ model:
+# - is incremental: materialized='incremental', incremental_strategy='merge', unique_key = the grain below.
+# - reads only Bronze rows loaded in the last 3 days of what it already holds (the lookback):
+#   _ingested_at >= (select max(_ingested_at) from {{ this }}) - interval 3 days, on incremental runs only.
+# - casts text to real types with try_cast / try_to_timestamp, and drops rows that fail (order_quarantine lists them).
+# - keeps 1 row per grain: newest updated_at, then newest _ingested_at, then the last _source_file.
+# - on incremental runs, also reads its own current rows for the keys it's about to merge, so a late
+#   OLDER row loses to the row already there instead of overwriting it.
+# Docs: https://docs.databricks.com/aws/en/data-engineering/dbt (incremental), https://docs.getdbt.com/docs/build/unit-tests
+models:
+  - name: stg_orders
+    description: One row per Order (order_id), its latest status.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: order_status
+        data_tests: [not_null]
+      - name: updated_at
+        data_tests: [not_null]
+
+  - name: stg_order_items
+    description: One row per Order Item (order_id, order_item_id). Includes items whose Order hasn't arrived yet.
+    columns:
+      - name: order_id
+        data_tests: [not_null]
+      - name: price
+        data_tests: [not_null]
+
+  - name: stg_payments
+    description: One row per Payment (order_id, payment_sequential). Includes payments whose Order hasn't arrived yet.
+    columns:
+      - name: order_id
+        data_tests: [not_null]
+      - name: payment_value
+        data_tests: [not_null]
+
+  - name: order_quarantine
+    description: >
+      Every Bronze Order, Order Item or Payment row Silver refuses, with why. A table rebuilt each run, so
+      an item whose Order arrives late leaves the quarantine on its own.
+      Columns: entity (orders | order_items | payments), reason, order_id, _source_file, _ingested_at.
+      Reasons: missing_order_id, bad_updated_at, bad_price, bad_payment_value, missing_order.
+    columns:
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_order_id, bad_updated_at, bad_price, bad_payment_value, missing_order]
+
+unit_tests:
+  - name: stg_orders_keeps_the_latest_status
+    model: stg_orders
+    given:
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o1, customer_unique_id: u1, order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, customer_unique_id: u1, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, customer_unique_id: u1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00"}
+
+  - name: stg_orders_breaks_ties_by_ingest_time_then_file
+    model: stg_orders
+    given:
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o1, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, order_status: invoiced, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-02 06:00:00", _source_file: a.jsonl}
+          - {order_id: o2, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o2, order_status: invoiced, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: b.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_status: invoiced}
+        - {order_id: o2, order_status: invoiced}
+
+  - name: stg_orders_drops_malformed_rows
+    model: stg_orders
+    given:
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: "", order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o2, order_status: created, updated_at: not-a-timestamp, _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o3, order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+    expect:
+      rows:
+        - {order_id: o3}
+
+  - name: stg_orders_a_late_older_row_never_overwrites_a_newer_one
+    model: stg_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        rows:
+          - {order_id: o1, order_status: delivered, updated_at: "2017-01-06 12:00:00", _ingested_at: "2017-01-06 06:00:00", _source_file: f.jsonl}
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-07 06:00:00", _source_file: g.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_status: delivered, updated_at: "2017-01-06 12:00:00"}
+
+  - name: stg_orders_rerunning_a_day_changes_nothing
+    model: stg_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        rows:
+          - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+
+  - name: stg_orders_reads_only_the_last_3_days_of_bronze
+    model: stg_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        rows:
+          - {order_id: o1, order_status: shipped, updated_at: "2017-01-10 09:00:00", _ingested_at: "2017-01-10 06:00:00", _source_file: j.jsonl}
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o2, order_status: created, updated_at: "2017-01-05 10:00:00", _ingested_at: "2017-01-05 06:00:00", _source_file: e.jsonl}
+          - {order_id: o3, order_status: created, updated_at: "2017-01-08 10:00:00", _ingested_at: "2017-01-08 06:00:00", _source_file: h.jsonl}
+    expect:
+      rows:
+        - {order_id: o3}
+
+  - name: stg_order_items_casts_and_dedupes
+    model: stg_order_items
+    given:
+      - input: source('bronze', 'order_items')
+        rows:
+          - {order_id: o1, order_item_id: "1", product_id: p1, seller_id: s1, price: "58.9", freight_value: "13.29", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, order_item_id: "1", product_id: p1, seller_id: s1, price: "58.9", freight_value: "13.29", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, order_item_id: "2", product_id: p2, seller_id: s1, price: n/a, freight_value: "5.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_item_id: 1, price: 58.90, freight_value: 13.29}
+
+  - name: stg_order_items_a_late_older_row_never_overwrites_a_newer_one
+    model: stg_order_items
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        rows:
+          - {order_id: o1, order_item_id: 1, price: 60.00, updated_at: "2017-01-05 10:00:00", _ingested_at: "2017-01-05 06:00:00", _source_file: e.jsonl}
+      - input: source('bronze', 'order_items')
+        rows:
+          - {order_id: o1, order_item_id: "1", price: "58.9", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-06 06:00:00", _source_file: f.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, order_item_id: 1, price: 60.00}
+
+  - name: stg_payments_casts_and_dedupes
+    model: stg_payments
+    given:
+      - input: source('bronze', 'payments')
+        rows:
+          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-02 06:00:00", _source_file: b.jsonl}
+          - {order_id: o1, payment_sequential: "2", payment_type: voucher, payment_installments: "1", payment_value: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, payment_sequential: 1, payment_installments: 2, payment_value: 87.19, _source_file: b.jsonl}
+
+  - name: order_quarantine_lists_bad_rows_and_orphans_with_a_reason
+    model: order_quarantine
+    given:
+      - input: source('bronze', 'orders')
+        rows:
+          - {order_id: o1, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: "", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o2, updated_at: not-a-timestamp, _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+      - input: source('bronze', 'order_items')
+        rows:
+          - {order_id: o1, order_item_id: "1", price: "58.9", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o1, order_item_id: "2", price: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: orphan-1, order_item_id: "1", price: "10.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+      - input: source('bronze', 'payments')
+        rows:
+          - {order_id: o1, payment_sequential: "1", payment_value: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: orphan-2, payment_sequential: "1", payment_value: "5.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: o1}
+    expect:
+      rows:
+        - {entity: orders, reason: missing_order_id, order_id: ""}
+        - {entity: orders, reason: bad_updated_at, order_id: o2}
+        - {entity: order_items, reason: bad_price, order_id: o1}
+        - {entity: order_items, reason: missing_order, order_id: orphan-1}
+        - {entity: payments, reason: bad_payment_value, order_id: o1}
+        - {entity: payments, reason: missing_order, order_id: orphan-2}

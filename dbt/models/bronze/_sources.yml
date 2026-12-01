@@ -6,3 +6,9 @@ sources:
     tables:
       - name: customers
         description: Every row of every Customer File Drop, as it arrived, plus ingest metadata.
+      - name: orders
+        description: Every Order row of every Order File Drop, one row per status change, plus ingest metadata. All columns are text.
+      - name: order_items
+        description: Every Order Item row of every Order File Drop, plus ingest metadata. All columns are text.
+      - name: payments
+        description: Every Payment row of every Order File Drop, plus ingest metadata. All columns are text.
