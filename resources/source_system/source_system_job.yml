@@ -15,12 +15,4 @@ resources:
       name: state
       volume_type: MANAGED
 
-  # TODO(ticket 42): add the `source_system` job.
-  # - One task that runs ../../src/source_system/customer_drops.py, like the old
-  #   generate_customer_drop task in ../pipeline/customer_tracer_job.yml (copy it, then delete it there).
-  # - Parameters: --run-date "{{job.start_time.iso_date}}" (the day the run started),
-  #   --out the landing volume, and --state and --cache in the source_state volume above, e.g.
-  #   /Volumes/${var.catalog}/${resources.schemas.source_system.name}/state/state.json.
-  # - A daily `schedule:` in UTC, before customer_tracer's. Docs:
-  #   https://docs.databricks.com/aws/en/dev-tools/bundles/resources#job (search "schedule")
-  # - Its own `environments:` entry with the wheel, as customer_tracer has.
+  # TODO(ticket 42): the source_system job. Section 7 of the brief on issue #42 says what it needs.

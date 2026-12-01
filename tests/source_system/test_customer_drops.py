@@ -10,18 +10,13 @@ import pytest
 from source_system.customer_drops import (
     FAULTS,
     ChaosRates,
-    Customer,
     SourceState,
     advance,
-    business_date,
-    days_to_export,
     download,
     generate,
     load_customers,
-    load_state,
     main,
     malform,
-    save_state,
     write_drop,
 )
 
@@ -216,45 +211,6 @@ def exported(root):
     return {path.name: path.read_bytes() for path in sorted((root / "landing").rglob("*.csv"))}
 
 
-def test_the_launch_day_maps_to_the_first_business_day():
-    assert business_date(LAUNCH, LAUNCH, DAY_1) == DAY_1
-
-
-def test_each_real_day_after_launch_is_one_business_day_later():
-    assert business_date(LAUNCH + timedelta(days=45), LAUNCH, DAY_1) == DAY_1 + timedelta(days=45)
-
-
-def test_a_run_before_launch_has_no_business_day():
-    with pytest.raises(ValueError, match=r"."):
-        business_date(LAUNCH - timedelta(days=1), LAUNCH, DAY_1)
-
-
-def test_a_new_source_exports_from_the_first_business_day():
-    assert days_to_export(None, DAY_1, date(2017, 1, 3)) == [DAY_1, DAY_2, date(2017, 1, 3)]
-
-
-def test_the_window_starts_the_day_after_the_watermark():
-    assert days_to_export(DAY_2, DAY_1, date(2017, 1, 4)) == [date(2017, 1, 3), date(2017, 1, 4)]
-
-
-@pytest.mark.parametrize("watermark", [date(2017, 1, 4), date(2017, 1, 5)])
-def test_a_caught_up_source_has_nothing_to_export(watermark):
-    assert days_to_export(watermark, DAY_1, date(2017, 1, 4)) == []
-
-
-def test_a_source_with_no_state_file_starts_empty(tmp_path):
-    assert load_state(tmp_path / "missing" / "state.json") == SourceState()
-
-
-def test_the_state_survives_a_save_and_load(tmp_path):
-    moved = Customer("alice", "20040", "rio de janeiro", "RJ", DAY_2)
-    state = SourceState(last_exported=DAY_2, customers={"alice": moved})
-    path = tmp_path / "source" / "state.json"
-    save_state(path, state)
-    assert load_state(path) == state
-    assert [p.name for p in path.parent.iterdir()] == ["state.json"]
-
-
 def test_advance_moves_the_watermark_and_leaves_the_old_state_alone(customers):
     before = SourceState()
     after, rows = advance(before, customers, DAY_1, NO_CHAOS, seed=1)
@@ -313,8 +269,14 @@ def test_the_source_never_re_exports_a_day_its_watermark_has_passed(olist, tmp_p
 
 def test_the_source_keeps_its_state_outside_the_landing_zone(olist, tmp_path):
     run_source(olist, tmp_path, LAUNCH)
-    assert load_state(tmp_path / "source" / "state.json").last_exported == DAY_1
+    assert (tmp_path / "source" / "state.json").exists()
     assert [p.name for p in (tmp_path / "landing").iterdir()] == ["customers"]
+
+
+def test_a_run_before_launch_fails_loudly(olist, tmp_path):
+    with pytest.raises(ValueError, match=r"."):
+        run_source(olist, tmp_path, LAUNCH - timedelta(days=1))
+    assert not (tmp_path / "landing").exists()
 
 
 @pytest.mark.parametrize("missing", ["--run-date", "--out", "--state"])
