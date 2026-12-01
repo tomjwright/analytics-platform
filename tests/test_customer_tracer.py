@@ -16,13 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DBT = ROOT / "dbt"
 
 
-def tracer_job_definition():
-    resources = yaml.safe_load((ROOT / "resources" / "customer_tracer_job.yml").read_text())["resources"]
-    return resources["jobs"]["customer_tracer"]
-
-
 def tracer_job():
-    return {task["task_key"]: task for task in tracer_job_definition()["tasks"]}
+    resources = yaml.safe_load((ROOT / "resources" / "customer_tracer_job.yml").read_text())["resources"]
+    return {task["task_key"]: task for task in resources["jobs"]["customer_tracer"]["tasks"]}
 
 
 def manifest(target, dev_user="tom"):
@@ -83,26 +79,3 @@ def test_dim_customer_is_built_from_every_customer_version_with_the_key_macro():
     assert "macro.analytics_platform.surrogate_key" in dim["macros"]
     latest = nodes["model.analytics_platform.stg_customers"]["depends_on"]["nodes"]
     assert latest == ["model.analytics_platform.stg_customer_versions"]
-
-
-def test_the_job_runs_daily_on_a_bundle_schedule():
-    schedule = tracer_job_definition()["schedule"]
-    _, _, hours, day_of_month, month, day_of_week = schedule["quartz_cron_expression"].split()[:6]
-    assert hours.isdigit(), "one fixed hour a day"
-    assert (day_of_month, month, day_of_week) == ("*", "*", "?"), "every day"
-    assert schedule["timezone_id"] == "UTC"
-    assert schedule["pause_status"] == "${var.schedule_pause_status}"
-
-
-def test_only_staging_unpauses_the_schedule():
-    bundle = yaml.safe_load((ROOT / "databricks.yml").read_text())
-    assert bundle["variables"]["schedule_pause_status"]["default"] == "PAUSED"
-    targets = {name: target.get("variables", {}) for name, target in bundle["targets"].items()}
-    assert targets["staging"]["schedule_pause_status"] == "UNPAUSED"
-    assert targets["prod"].get("schedule_pause_status", "PAUSED") == "PAUSED", "the generator never runs in prod"
-
-
-def test_the_generator_gets_the_run_date_not_a_day_count():
-    parameters = tracer_job()["generate_customer_drop"]["spark_python_task"]["parameters"]
-    assert parameters[parameters.index("--run-date") + 1] == "{{job.start_time.iso_date}}"
-    assert "--days" not in parameters

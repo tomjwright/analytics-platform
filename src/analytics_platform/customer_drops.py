@@ -5,7 +5,6 @@ day of their first Order. Duplicates, malformed rows and address changes are inj
 seeded rates, so the same arguments always give byte-identical File Drops.
 
 Usage: python -m analytics_platform.customer_drops --start 2017-01-01 --days 7 --out data/landing
-       python -m analytics_platform.customer_drops --start 2017-01-01 --run-date 2026-12-05 --out data/landing
 """
 
 import argparse
@@ -23,8 +22,6 @@ OLIST_COMMIT = "d9e49802f3e92d09ee94ab9ccc5e457f207a8959"
 OLIST_URL = f"https://raw.githubusercontent.com/olist/work-at-olist-data/{OLIST_COMMIT}/datasets"
 COLUMNS = ["customer_unique_id", "zip_code_prefix", "city", "state", "updated_at"]
 FAULTS = ["missing_id", "bad_zip", "bad_date"]
-# The real day the schedule starts. It maps to --start, the first Olist day.
-LAUNCH_DATE = date(2026, 12, 1)
 
 
 @dataclass(frozen=True)
@@ -145,36 +142,14 @@ def generate(
 
 
 def write_drop(out: Path, day: date, rows: list[dict[str, str]]) -> Path:
-    path = drop_path(out, day)
+    day_str = day.isoformat()
+    path = out / "customers" / f"ingest_date={day_str}" / f"customers_{day_str}.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     return path
-
-
-def drop_path(out: Path, day: date) -> Path:
-    day_str = day.isoformat()
-    return out / "customers" / f"ingest_date={day_str}" / f"customers_{day_str}.csv"
-
-
-def business_date(run_date: date, launch_date: date, start: date) -> date:
-    """The simulated Olist day for a run: launch_date is start, and each real day after it is one Olist day later.
-
-    TODO(ticket 42):
-    - Keep it pure: no date.today(). The job passes the run date in, so any day can be replayed.
-    - A run before launch_date has no business date. Raise ValueError rather than return a day before start.
-    """
-    raise NotImplementedError
-
-
-def missing_days(out: Path, start: date, end: date) -> list[date]:
-    """Every day from start to end, inclusive and in order, whose drop file is not in out yet.
-
-    TODO(ticket 42): drop_path tells you where each day's file lives.
-    """
-    raise NotImplementedError
 
 
 def main(argv: list[str]) -> int:
@@ -187,19 +162,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--duplicate-rate", type=float, default=0.01)
     parser.add_argument("--malformed-rate", type=float, default=0.005)
     parser.add_argument("--address-change-rate", type=float, default=0.001)
-    parser.add_argument(
-        "--run-date",
-        type=date.fromisoformat,
-        help="the job run's date: write every missing drop up to its business date (replaces --days)",
-    )
-    parser.add_argument("--launch-date", type=date.fromisoformat, default=LAUNCH_DATE)
     args = parser.parse_args(argv)
-
-    # TODO(ticket 42): when --run-date is given:
-    # - Work out the business date, and how many days that is from --start.
-    # - Write only the missing drops, and log only the ones you write. A file already there is never rewritten.
-    # - Think first: why can't you just generate the missing days on their own? Look at what `rng` does in generate.
-    # Without --run-date, keep today's behaviour: --days drops from --start.
 
     customers = load_customers(
         download("olist_customers_dataset.csv", args.cache),

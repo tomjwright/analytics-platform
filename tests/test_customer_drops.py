@@ -10,13 +10,11 @@ import pytest
 from analytics_platform.customer_drops import (
     FAULTS,
     ChaosRates,
-    business_date,
     download,
     generate,
     load_customers,
     main,
     malform,
-    missing_days,
     write_drop,
 )
 
@@ -222,79 +220,3 @@ def test_main_help_describes_the_generator(capsys):
     with pytest.raises(SystemExit):
         main(["--help"])
     assert "Chaos generator for Customer File Drops" in capsys.readouterr().out
-
-
-LAUNCH = date(2026, 12, 1)
-
-
-def test_the_launch_date_is_the_first_business_date():
-    assert business_date(LAUNCH, LAUNCH, DAY_1) == DAY_1
-
-
-def test_each_real_day_is_one_business_day_later():
-    assert business_date(date(2026, 12, 31), LAUNCH, DAY_1) == date(2017, 1, 31)
-    # 90 real days later, across months of different lengths
-    assert business_date(date(2027, 3, 1), LAUNCH, DAY_1) == date(2017, 4, 1)
-
-
-def test_a_run_before_launch_has_no_business_date():
-    with pytest.raises(ValueError, match="launch"):
-        business_date(date(2026, 11, 30), LAUNCH, DAY_1)
-
-
-def test_every_day_is_missing_from_an_empty_landing_zone(tmp_path):
-    assert missing_days(tmp_path, DAY_1, date(2017, 1, 3)) == [DAY_1, DAY_2, date(2017, 1, 3)]
-
-
-def test_days_already_written_are_not_missing(tmp_path):
-    write_drop(tmp_path, DAY_2, [])
-    assert missing_days(tmp_path, DAY_1, date(2017, 1, 3)) == [DAY_1, date(2017, 1, 3)]
-    assert missing_days(tmp_path, DAY_2, DAY_2) == []
-
-
-CHAOS = ["--duplicate-rate", "0.3", "--malformed-rate", "0.3", "--address-change-rate", "0.5"]
-
-
-def run_on(day, out, olist):
-    args = ["--start", "2017-01-01", "--launch-date", "2026-12-01", "--run-date", day.isoformat()]
-    return main([*args, "--out", str(out), "--cache", str(olist), *CHAOS])
-
-
-def drops_in(out):
-    return {p.parent.name: p.read_bytes() for p in sorted((out / "customers").glob("*/*.csv"))}
-
-
-def test_a_run_writes_every_drop_up_to_its_business_date(olist, tmp_path, capsys):
-    assert run_on(date(2026, 12, 3), tmp_path, olist) == 0
-    assert list(drops_in(tmp_path)) == [f"ingest_date=2017-01-0{d}" for d in (1, 2, 3)]
-    assert len(capsys.readouterr().out.splitlines()) == 3
-
-
-def test_rerunning_the_same_day_writes_nothing(olist, tmp_path, capsys):
-    run_on(date(2026, 12, 3), tmp_path, olist)
-    before = drops_in(tmp_path)
-    capsys.readouterr()
-    assert run_on(date(2026, 12, 3), tmp_path, olist) == 0
-    assert drops_in(tmp_path) == before
-    assert capsys.readouterr().out == "", "a rerun logs no drops because it writes none"
-
-
-def test_a_drop_already_in_the_landing_zone_is_never_rewritten(olist, tmp_path):
-    landed = write_drop(tmp_path, DAY_1, [])
-    run_on(date(2026, 12, 2), tmp_path, olist)
-    assert landed.read_text() == "customer_unique_id,zip_code_prefix,city,state,updated_at\n"
-
-
-def test_skipped_days_are_caught_up_by_the_next_run(olist, tmp_path):
-    run_on(date(2026, 12, 1), tmp_path, olist)
-    run_on(date(2026, 12, 4), tmp_path, olist)
-    assert len(drops_in(tmp_path)) == 4
-
-
-def test_daily_runs_write_the_same_bytes_as_one_catch_up_run(olist, tmp_path):
-    daily, once = tmp_path / "daily", tmp_path / "once"
-    for day in range(1, 6):
-        run_on(date(2026, 12, day), daily, olist)
-    run_on(date(2026, 12, 5), once, olist)
-    assert len(drops_in(once)) == 5
-    assert drops_in(daily) == drops_in(once), "a day's drop must not depend on which run wrote it"
