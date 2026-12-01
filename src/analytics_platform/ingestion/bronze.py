@@ -59,12 +59,19 @@ def copy_bookmarks(old: Path, new: Path) -> bool:
     Auto Loader with an empty bookmark folder reloads every file, so the first run after the move
     must find the old bookmarks already in the new place. The old folder stays as a backup.
     Returns True if it copied.
+
+    Copies file contents only. Volumes are object storage, where folders aren't real, so copying
+    a folder's timestamps (as `shutil.copytree` does) can fail with "No such file or directory".
     """
     if not old.exists() or new.exists():
         return False
     partial = new.with_name(f"{new.name}.part")
     shutil.rmtree(partial, ignore_errors=True)
-    shutil.copytree(old, partial)
+    for file in old.rglob("*"):
+        if file.is_file():
+            target = partial / file.relative_to(old)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, target)
     partial.rename(new)
     return True
 

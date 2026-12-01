@@ -133,6 +133,17 @@ def test_a_later_run_never_overwrites_the_live_bookmarks(tmp_path, old_bookmarks
     assert (new / "metadata").read_text() == '{"id": "stream-1", "loaded": "day 2 too"}'
 
 
+def test_the_move_works_where_folders_have_no_timestamps(tmp_path, old_bookmarks, monkeypatch):
+    # On a volume, copying a folder's timestamps failed in staging with "No such file or directory".
+    def no_folder_metadata(*args, **kwargs):
+        raise FileNotFoundError("folders have no metadata on object storage")
+
+    monkeypatch.setattr("shutil.copystat", no_folder_metadata)
+    new = tmp_path / "new"
+    assert copy_bookmarks(old_bookmarks, new) is True
+    assert (new / "sources" / "0" / "files.db").read_text() == "customers_2017-01-01.csv"
+
+
 def test_a_brand_new_environment_has_nothing_to_move(tmp_path):
     new = tmp_path / "new"
     assert copy_bookmarks(tmp_path / "never_existed", new) is False
