@@ -10,6 +10,7 @@ Usage (job task): python bronze.py --catalog dev --landing-schema landing --bron
 
 import argparse
 import json
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,19 +57,16 @@ def copy_bookmarks(old: Path, new: Path) -> bool:
     """One-off move (#45): copy a bookmark folder from the landing volume to the ops volume.
 
     Auto Loader with an empty bookmark folder reloads every file, so the first run after the move
-    must find the old bookmarks already in the new place. Returns True if it copied.
-
-    TODO(#45):
-    - Nothing to copy (old doesn't exist, e.g. a brand-new environment): do nothing.
-    - Already moved (new exists): do nothing. A later run must never overwrite the live
-      bookmarks with the stale old ones.
-    - Otherwise copy the whole folder, all subfolders included. Copy into `<new>.part` first,
-      then rename it to `new`, as save_state does, so a crash mid-copy never leaves a half
-      bookmark folder that the next run would treat as "already moved".
-    - Leave old where it is: it's the backup until the move is proven in staging and prod.
-    Docs: https://docs.python.org/3/library/shutil.html#shutil.copytree
+    must find the old bookmarks already in the new place. The old folder stays as a backup.
+    Returns True if it copied.
     """
-    raise NotImplementedError
+    if not old.exists() or new.exists():
+        return False
+    partial = new.with_name(f"{new.name}.part")
+    shutil.rmtree(partial, ignore_errors=True)
+    shutil.copytree(old, partial)
+    partial.rename(new)
+    return True
 
 
 def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
@@ -135,9 +133,9 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema)
-    # TODO(#45): before the stream starts, copy_bookmarks for both folders. The old ones were
-    # /Volumes/<catalog>/<landing_schema>/files/_checkpoints/bronze_customers  -> paths.checkpoint
-    # /Volumes/<catalog>/<landing_schema>/files/_schemas/bronze_customers      -> paths.schema_location
+    old_volume = Path(f"/Volumes/{args.catalog}/{args.landing_schema}/files")
+    copy_bookmarks(old_volume / "_checkpoints" / "bronze_customers", Path(paths.checkpoint))
+    copy_bookmarks(old_volume / "_schemas" / "bronze_customers", Path(paths.schema_location))
     spark = SparkSession.builder.getOrCreate()
     ingest(spark, paths)
     log = {"event": "bronze_ingest", "table": paths.table, "rows": spark.table(paths.table).count()}
