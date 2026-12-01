@@ -63,7 +63,7 @@ def test_the_pipeline_starts_when_a_customer_file_lands():
     tracer = job("customer_tracer")
     assert "schedule" not in tracer
     assert "pause_status" not in tracer["trigger"]
-    # Only the customers/ folder: the pipeline's own checkpoint files must never start it again.
+    # Only the customers/ folder: this job loads Customers, and another feed's files must not start it.
     assert tracer["trigger"]["file_arrival"]["url"] == f"{LANDING}/customers/"
 
 

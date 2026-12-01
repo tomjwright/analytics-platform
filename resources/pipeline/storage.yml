@@ -28,3 +28,8 @@ resources:
       schema_name: ${resources.schemas.ops.name}
       name: artifacts
       volume_type: MANAGED
+    checkpoints:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.ops.name}
+      name: checkpoints
+      volume_type: MANAGED

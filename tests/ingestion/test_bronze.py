@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics_platform.ingestion.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, ingest
+from analytics_platform.ingestion.bronze import METADATA_COLUMNS, BronzePaths, bronze_paths, copy_bookmarks, ingest
 from source_system.customer_drops import write_drop
 
 DAY_1 = date(2017, 1, 1)
@@ -78,16 +78,62 @@ def test_bronze_is_partitioned_by_file_drop_date(spark, paths):
 
 
 def test_bronze_paths_read_the_landing_volume_and_write_the_bronze_schema():
-    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze")
+    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze", "dbt_tom_ops")
     assert paths.source == "/Volumes/dev/dbt_tom_landing/files/customers"
     assert paths.table == "dev.dbt_tom_bronze.customers"
 
 
-def test_checkpoints_are_per_environment_and_outside_the_source_folder():
-    dev = bronze_paths("dev", "landing", "bronze")
-    staging = bronze_paths("staging", "landing", "bronze")
-    assert dev.checkpoint.startswith("/Volumes/dev/")
-    assert staging.checkpoint.startswith("/Volumes/staging/")
-    assert "customers" in dev.checkpoint
-    assert not dev.checkpoint.startswith(dev.source)
-    assert not dev.schema_location.startswith(dev.source)
+def test_the_pipelines_bookmarks_live_in_its_own_checkpoints_volume():
+    paths = bronze_paths("dev", "dbt_tom_landing", "dbt_tom_bronze", "dbt_tom_ops")
+    assert paths.checkpoint == "/Volumes/dev/dbt_tom_ops/checkpoints/bronze_customers/checkpoint"
+    assert paths.schema_location == "/Volumes/dev/dbt_tom_ops/checkpoints/bronze_customers/schema"
+
+
+@pytest.mark.parametrize("catalog", ["dev", "staging", "prod"])
+def test_nothing_the_pipeline_writes_is_in_the_sources_landing_volume(catalog):
+    # The landing volume belongs to the source team, who may clean it up or give us read-only access.
+    paths = bronze_paths(catalog, "landing", "bronze", "ops")
+    for path in (paths.checkpoint, paths.schema_location):
+        assert path.startswith(f"/Volumes/{catalog}/ops/")
+        assert "/landing/" not in path
+
+
+@pytest.fixture
+def old_bookmarks(tmp_path):
+    old = tmp_path / "landing" / "_checkpoints" / "bronze_customers"
+    (old / "sources" / "0").mkdir(parents=True)
+    (old / "metadata").write_text('{"id": "stream-1"}')
+    (old / "sources" / "0" / "files.db").write_text("customers_2017-01-01.csv")
+    return old
+
+
+def test_the_move_copies_every_bookmark_file_to_the_new_place(tmp_path, old_bookmarks):
+    new = tmp_path / "ops" / "checkpoints" / "bronze_customers" / "checkpoint"
+    assert copy_bookmarks(old_bookmarks, new) is True
+    assert (new / "metadata").read_text() == '{"id": "stream-1"}'
+    assert (new / "sources" / "0" / "files.db").read_text() == "customers_2017-01-01.csv"
+
+
+def test_the_move_keeps_the_old_bookmarks_as_a_backup(tmp_path, old_bookmarks):
+    copy_bookmarks(old_bookmarks, tmp_path / "new")
+    assert (old_bookmarks / "metadata").exists()
+
+
+def test_the_move_leaves_no_half_finished_copy_behind(tmp_path, old_bookmarks):
+    new = tmp_path / "new"
+    copy_bookmarks(old_bookmarks, new)
+    assert not (tmp_path / "new.part").exists()
+
+
+def test_a_later_run_never_overwrites_the_live_bookmarks(tmp_path, old_bookmarks):
+    new = tmp_path / "new"
+    new.mkdir()
+    (new / "metadata").write_text('{"id": "stream-1", "loaded": "day 2 too"}')
+    assert copy_bookmarks(old_bookmarks, new) is False
+    assert (new / "metadata").read_text() == '{"id": "stream-1", "loaded": "day 2 too"}'
+
+
+def test_a_brand_new_environment_has_nothing_to_move(tmp_path):
+    new = tmp_path / "new"
+    assert copy_bookmarks(tmp_path / "never_existed", new) is False
+    assert not new.exists()

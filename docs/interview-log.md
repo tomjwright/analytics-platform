@@ -35,6 +35,7 @@ Answers about the whole platform, organised by the questions a data engineering 
 | E20 | Staging gate | A packaging bug failed staging 2 min 20 s after merge; prod was skipped automatically, 0 prod impact. Fixed forward and green 51 min later | Actions job timings |
 | E21 | SCD2 from Bronze replay | 30 daily full snapshots, 16,248 Bronze rows, became 1,326 Customer versions (92% of rows were resends, duplicates or malformed) for 1,021 Customers. 776 never moved, 194 had 2 versions, 42 had 3, 9 had 4. 3 moved back to an earlier city (A to B to A). 0 gaps, 0 overlaps, exactly 1 current row each, 1,326 distinct keys | SQL on dev Bronze, Silver and Gold; dbt tests |
 | E23 | Source/pipeline boundary | The upstream is its own job with its own state (current Customers plus a last-exported watermark) in its own schema. 38 tests: a launch-day run exports 1 day, a same-day rerun exports 0, 3 skipped days are caught up by 1 run, and daily runs and 1 catch-up run write byte-identical files. Switching generators changed 5 of 327 rows on day 1, all deliberately malformed, 0 valid rows. Dev rebuilt from scratch: the launch run wrote 1 file, a same-day rerun wrote 0, Bronze kept all 327 rows (1 duplicate and 3 malformed included), and Silver and Gold hold 323 Customers with 1 version each | `tests/source_system/`, `tests/bundle/`, a file diff, SQL on dev |
+| E24 | Checkpoint move | Auto Loader's checkpoint and schema location moved from the source's landing volume to a pipeline-owned `ops` volume by copying them, not rebuilding. Dev after the move: Bronze still 327 rows from 1 file, the latest load time unchanged (0 rows reloaded), and `cloud_files_state` on the new checkpoint lists the 1 loaded file. 5 tests cover the copy: copied in full, old kept as a backup, no half copy left, never overwrites live bookmarks, nothing to do in a new environment | `tests/ingestion/test_bronze.py`, SQL on dev, job run history |
 | E22 | Surrogate key macro | 18 local Spark tests: null differs from `''` and from 5 common null sentinels (including `dbt_utils`' `_dbt_utils_surrogate_key_null_`), `('a\|b','c')` differs from `('a','b\|c')`, a trailing null counts, the source system changes the key | `tests/dbt/test_surrogate_key.py` |
 
 Pending: slim CI time on a PR that changes one model, quarantine rate over time, the share of orders whose city at order time differs from the current city, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
@@ -110,7 +111,7 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 
 ### How do you ingest files? Why Auto Loader?
 
-**Answer:** "Auto Loader with `trigger(availableNow=True)`, in a job that starts when a file lands. It discovers new files, records each file it has committed in a checkpoint, and stops when there's nothing left. So it behaves like a batch job with exactly-once file tracking. Each table has its own checkpoint and schema location, outside the folder it watches."
+**Answer:** "Auto Loader with `trigger(availableNow=True)`, in a job that starts when a file lands. It discovers new files, records each file it has committed in a checkpoint, and stops when there's nothing left. So it behaves like a batch job with exactly-once file tracking. Each table has its own checkpoint and schema location, in the pipeline's own `ops` volume, never in the source's landing zone, which the source team can clean up or give me read-only access to."
 
 **Impact:** "Measured on 90 days of drops (E6): one new day loaded in 1.9 s against 5.3 to 9.5 s for a full reload, 2.9 to 5 times faster. A rerun with nothing new took 1.7 s and wrote 0 rows. Full-reload cost grows with total history, while incremental cost grows with one day, so the ratio keeps widening. Compute: a 95-second daily run instead of an always-on stream is about 900 times less compute time per day (projected: 86,400 / 95)."
 
@@ -122,6 +123,8 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 **Follow-ups:**
 - *"What if the checkpoint is deleted?"* "Auto Loader reloads every file and Bronze doubles. Silver's dedupe still produces correct Customers, which is why dedupe sits downstream of an append-only Bronze. Then I'd rebuild Bronze from the files."
 - *"Why not infer column types?"* "A value that doesn't fit the inferred type moves to `_rescued_data`, splitting one column's data across two places. Bronze reads strings, and Silver casts with `try_cast`."
+- *"How do you move a checkpoint?"* "A new checkpoint location is a new stream, so it reloads everything. I copied the folder instead: the Bronze task copies the old bookmarks into the new place before the stream starts, only if the new place doesn't exist yet, via a `.part` folder that's renamed when complete. The old folder stays as a backup until staging and prod prove the move. In dev, 0 rows were reloaded (E24). I rejected rebuilding Bronze from the landing files: it works at 1 day of data, but not at TB scale, or once the source deletes old files."
+- *"How would you make a lost checkpoint harmless at scale?"* "Make Bronze tolerate a reload: merge on file path plus a row hash instead of appending, so loading a file twice adds nothing. A lost checkpoint then costs compute time, not duplicates."
 - *"What if a source resends a corrected file under a new name?"* "Both load, because Auto Loader tracks paths, not content. Silver's dedupe picks the correction deterministically."
 
 ### How do you integrate with an upstream system you don't own?
@@ -142,7 +145,7 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 **Follow-ups:**
 - *"What if the source crashes after writing a file but before saving its state?"* "The next run exports that day again, to the same path and with the same bytes, because the day's export depends only on yesterday's state and the date. Auto Loader has already loaded that path, so it skips it. Nothing duplicates."
 - *"Someone deletes a landing file. Does the source resend it?"* "No: its watermark has passed. Like a real upstream, a resend is a request to the source team. Bronze already holds every row, so for us it's only a problem if we lose Bronze too."
-- *"Why does the trigger watch only `customers/`?"* "The pipeline's own checkpoints currently sit in the same volume. Watching the whole volume would make every run start the next one. The real fix is moving checkpoints into pipeline-owned storage, so the landing zone holds only the source's files."
+- *"Why does the trigger watch only `customers/`?"* "It's a Customers job, so another feed's files must not start it. The pipeline's checkpoints used to sit in the same volume, where every run would have started the next one; they now live in pipeline-owned storage (E24)."
 - *"How do staging and prod get data?"* "Each has its own upstream instance and state, like a UAT and a production CRM. Dev's schedule is paused, so developers run it on demand."
 
 ### Batch or incremental? How do you choose?
@@ -429,6 +432,7 @@ Hashes are deterministic: the same row gets the same key in dev, staging and pro
 ### "What would you do differently?"
 
 - **Model the source as a separate system from day one:** my first generator ran inside the pipeline job and had to replay its whole history on every run. Splitting it out later meant rewriting both the generator and the job.
+- **Pipeline state in pipeline-owned storage from day one:** my first checkpoints sat inside the source's landing zone, and moving a live checkpoint later needed a copy-based migration.
 - **Contracts first:** I'd write the source data contracts before the first ingestion, not after, so drift handling is designed in, not retrofitted.
 - **Key-level reconciliation from day one:** compare distinct keys in and out of each layer, not just rows.
 - **Incremental Silver from the start:** building it full-refresh first made the slice quick, but the merge logic is the part that's hard to retrofit.

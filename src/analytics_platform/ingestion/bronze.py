@@ -10,8 +10,10 @@ Usage (job task): python bronze.py --catalog dev --landing-schema landing --bron
 
 import argparse
 import json
+import shutil
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col, current_timestamp, regexp_extract, to_date
@@ -39,19 +41,32 @@ class BronzePaths:
     schema_location: str  # where Auto Loader records the schema it inferred
 
 
-def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str) -> BronzePaths:
-    # TODO(ticket 04): build the four locations for the customers stream.
-    # - The generator writes to /Volumes/<catalog>/<landing_schema>/files/customers/...
-    # - The table lives in the Bronze schema of the same catalog.
-    # - Checkpoint and schema location: one per table, per environment, and never inside
-    #   the source folder (what would Auto Loader do with its own checkpoint files?).
-    volume = f"/Volumes/{catalog}/{landing_schema}/files"
+def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_schema: str) -> BronzePaths:
+    """Where the customers stream reads, writes, and keeps its bookmarks."""
+    landing_volume = f"/Volumes/{catalog}/{landing_schema}/files/customers"
+    ops_volume = f"/Volumes/{catalog}/{ops_schema}/checkpoints/bronze_customers"
     return BronzePaths(
-        source=f"{volume}/customers",
+        source=landing_volume,
         table=f"{catalog}.{bronze_schema}.customers",
-        checkpoint=f"{volume}/_checkpoints/bronze_customers",
-        schema_location=f"{volume}/_schemas/bronze_customers",
+        checkpoint=f"{ops_volume}/checkpoint",
+        schema_location=f"{ops_volume}/schema",
     )
+
+
+def copy_bookmarks(old: Path, new: Path) -> bool:
+    """One-off move (#45): copy a bookmark folder from the landing volume to the ops volume.
+
+    Auto Loader with an empty bookmark folder reloads every file, so the first run after the move
+    must find the old bookmarks already in the new place. The old folder stays as a backup.
+    Returns True if it copied.
+    """
+    if not old.exists() or new.exists():
+        return False
+    partial = new.with_name(f"{new.name}.part")
+    shutil.rmtree(partial, ignore_errors=True)
+    shutil.copytree(old, partial)
+    partial.rename(new)
+    return True
 
 
 def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
@@ -114,9 +129,13 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--landing-schema", required=True)
     parser.add_argument("--bronze-schema", required=True)
+    parser.add_argument("--ops-schema", required=True)
     args = parser.parse_args(argv)
 
-    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema)
+    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema)
+    old_volume = Path(f"/Volumes/{args.catalog}/{args.landing_schema}/files")
+    copy_bookmarks(old_volume / "_checkpoints" / "bronze_customers", Path(paths.checkpoint))
+    copy_bookmarks(old_volume / "_schemas" / "bronze_customers", Path(paths.schema_location))
     spark = SparkSession.builder.getOrCreate()
     ingest(spark, paths)
     log = {"event": "bronze_ingest", "table": paths.table, "rows": spark.table(paths.table).count()}

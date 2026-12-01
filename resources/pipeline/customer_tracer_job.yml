@@ -19,6 +19,8 @@ resources:
               - ${resources.schemas.landing.name}
               - --bronze-schema
               - ${resources.schemas.bronze.name}
+              - --ops-schema
+              - ${resources.schemas.ops.name}
         - task_key: record_gold_versions
           depends_on:
             - task_key: bronze_customers
