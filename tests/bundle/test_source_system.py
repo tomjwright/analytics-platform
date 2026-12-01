@@ -1,4 +1,4 @@
-"""Ticket 42: the simulated upstream runs as its own scheduled job, and the pipeline only ingests what it exports."""
+"""Ticket 42: the simulated upstream exports on its own schedule, and the pipeline starts when a file lands."""
 
 from pathlib import Path
 
@@ -30,13 +30,6 @@ def source_parameters():
     return task["spark_python_task"]["parameters"]
 
 
-def cron_hour(job_name):
-    schedule = job(job_name)["schedule"]
-    assert schedule["timezone_id"] == "UTC"
-    assert schedule.get("pause_status", "UNPAUSED") == "UNPAUSED"
-    return int(schedule["quartz_cron_expression"].split()[2])
-
-
 def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume():
     (task,) = job("source_system")["tasks"]
     assert task["spark_python_task"]["python_file"] == "../../src/source_system/customer_drops.py"
@@ -57,8 +50,20 @@ def test_the_pipeline_no_longer_generates_data():
         assert "source_system" not in task.get("spark_python_task", {}).get("python_file", "")
 
 
-def test_both_jobs_run_daily_in_utc_with_the_source_first():
-    assert cron_hour("source_system") < cron_hour("customer_tracer")
+def test_the_source_exports_on_its_own_daily_schedule():
+    schedule = job("source_system")["schedule"]
+    assert schedule["timezone_id"] == "UTC"
+    assert schedule.get("pause_status", "UNPAUSED") == "UNPAUSED"
+    # "seconds minutes hours day month weekday": every day of every month.
+    assert schedule["quartz_cron_expression"].split()[3:] == ["*", "*", "?"]
+
+
+def test_the_pipeline_starts_when_a_customer_file_lands():
+    tracer = job("customer_tracer")
+    assert "schedule" not in tracer
+    assert tracer["trigger"].get("pause_status", "UNPAUSED") == "UNPAUSED"
+    # Only the customers/ folder: the pipeline's own checkpoint files must never start it again.
+    assert tracer["trigger"]["file_arrival"]["url"] == f"{LANDING}/customers/"
 
 
 def test_only_dev_pauses_the_schedules():
