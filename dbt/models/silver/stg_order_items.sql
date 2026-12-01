@@ -12,14 +12,14 @@ with bronze as (
 
 cleaned as (
     select
-        order_id,
+        trim(order_id) as order_id,
         try_cast(order_item_id as integer) as order_item_id,
-        try_cast(product_id as integer) as product_id,
-        try_cast(seller_id as integer) as seller_id,
-        try_cast(shipping_limit_date as timestamp) as shipping_limit_date,
+        trim(product_id) as product_id,
+        trim(seller_id) as seller_id,
+        try_to_timestamp(shipping_limit_date) as shipping_limit_date,
         try_cast(price as decimal(10, 2)) as price,
         try_cast(freight_value as decimal(10, 2)) as freight_value,
-        updated_at,
+        try_to_timestamp(updated_at) as updated_at,
         _source_file,
         _ingested_at
     from bronze
