@@ -1,11 +1,11 @@
-{{ config(materialized='incremental', incremental_strategy='merge', unique_key='[order_id, payment_sequential]') }}
+{{ config(materialized='incremental', incremental_strategy='merge', unique_key=['order_id', 'payment_sequential']) }}
 
 with bronze as (
     select *
     from {{ source('bronze', 'payments') }}
 
     {% if is_incremental() %}        -- false on the first run, true on every run after
-        where _ingested_at >= (select max(_ingested_at) - interval 3 days from {{ this }})
+        where _ingested_at >= (select max(current_payments._ingested_at) - interval 3 days from {{ this }} as current_payments)
     {% endif %}
 
 ),
@@ -52,7 +52,7 @@ candidates as (
         _source_file,
         _ingested_at
     from vaild
-    {% if is_incremental() %} 
+    {% if is_incremental() %}
         union all
         select
             order_id,
