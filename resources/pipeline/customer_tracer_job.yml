@@ -26,7 +26,7 @@ resources:
         - task_key: generate_customer_drop
           environment_key: python_env
           spark_python_task:
-            python_file: ../src/analytics_platform/customer_drops.py
+            python_file: ../../src/source_system/customer_drops.py
             parameters:
               - --start
               - "2017-01-01"
@@ -42,7 +42,7 @@ resources:
             - task_key: generate_customer_drop
           environment_key: python_env
           spark_python_task:
-            python_file: ../src/analytics_platform/bronze.py
+            python_file: ../../src/analytics_platform/ingestion/bronze.py
             parameters:
               - --catalog
               - ${var.catalog}
@@ -55,7 +55,7 @@ resources:
             - task_key: bronze_customers
           environment_key: python_env
           spark_python_task:
-            python_file: ../src/analytics_platform/gold_versions.py
+            python_file: ../../src/analytics_platform/operations/gold_versions.py
             parameters:
               - record
               - --catalog
@@ -72,7 +72,7 @@ resources:
           dbt_task:
             commands:
               - 'dbt build --target ${bundle.target} --vars "{dev_user: ${workspace.current_user.short_name}}"'
-            project_directory: ../dbt
+            project_directory: ../../dbt
             profiles_directory: .
           environment_key: dbt_env
               
@@ -81,7 +81,7 @@ resources:
           spec:
             environment_version: "6"
             dependencies:
-              - ../dist/*.whl
+              - ../../dist/*.whl
         - environment_key: dbt_env
           spec:
             environment_version: "6"

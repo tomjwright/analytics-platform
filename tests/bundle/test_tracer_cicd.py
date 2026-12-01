@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DBT = ROOT / "dbt"
 WORKFLOWS = ROOT / ".github" / "workflows"
 ARTIFACTS = "/Volumes/staging/ops/artifacts"
@@ -38,7 +38,7 @@ def ci_manifest(pr_number="7"):
 
 def bundle_resources():
     merged: dict = {}
-    for path in sorted((ROOT / "resources").glob("*.yml")):
+    for path in sorted((ROOT / "resources").glob("*/*.yml")):
         for kind, items in (yaml.safe_load(path.read_text()).get("resources") or {}).items():
             merged.setdefault(kind, {}).update(items)
     return merged
@@ -89,7 +89,7 @@ def test_slim_ci_runs_on_every_pr_as_the_staging_principal():
     assert "github.event.pull_request.number" in dbt_ci["env"]["DBT_PR_NUMBER"]
     commands = runs(dbt_ci)
     assert f"{ARTIFACTS}/manifest.json" in commands
-    assert "analytics_platform.cicd build" in commands
+    assert "analytics_platform.delivery.cicd build" in commands
 
 
 def test_slim_ci_skips_forks_which_get_no_secrets():
@@ -113,7 +113,7 @@ def test_prod_waits_for_staging_then_runs_the_tracer_and_tags_the_release():
     assert prod["permissions"] == {"contents": "write"}
     commands = runs(prod)
     assert "bundle run customer_tracer --target prod" in commands
-    assert "analytics_platform.cicd tag" in commands
+    assert "analytics_platform.delivery.cicd tag" in commands
 
 
 def test_prod_deploys_the_commit_staging_tested():
@@ -128,7 +128,7 @@ def test_closing_a_pr_drops_its_schemas():
     drop = job("pr-cleanup.yml", "drop_pr_schemas")
     assert drop["environment"] == "staging"
     commands = runs(drop)
-    assert "analytics_platform.cicd drop-list" in commands
+    assert "analytics_platform.delivery.cicd drop-list" in commands
     assert "schemas delete" in commands
     assert "--force" in commands
 

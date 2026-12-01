@@ -34,7 +34,7 @@ Answers about the whole platform, organised by the questions a data engineering 
 | E19 | Detection gap | The bad build passed all 13 CI checks and staging, and was live in prod for 41 h 58 min. Nothing detected it; a person did | rollback drill postmortem |
 | E20 | Staging gate | A packaging bug failed staging 2 min 20 s after merge; prod was skipped automatically, 0 prod impact. Fixed forward and green 51 min later | Actions job timings |
 | E21 | SCD2 from Bronze replay | 30 daily full snapshots, 16,248 Bronze rows, became 1,326 Customer versions (92% of rows were resends, duplicates or malformed) for 1,021 Customers. 776 never moved, 194 had 2 versions, 42 had 3, 9 had 4. 3 moved back to an earlier city (A to B to A). 0 gaps, 0 overlaps, exactly 1 current row each, 1,326 distinct keys | SQL on dev Bronze, Silver and Gold; dbt tests |
-| E22 | Surrogate key macro | 18 local Spark tests: null differs from `''` and from 5 common null sentinels (including `dbt_utils`' `_dbt_utils_surrogate_key_null_`), `('a\|b','c')` differs from `('a','b\|c')`, a trailing null counts, the source system changes the key | `tests/test_surrogate_key.py` |
+| E22 | Surrogate key macro | 18 local Spark tests: null differs from `''` and from 5 common null sentinels (including `dbt_utils`' `_dbt_utils_surrogate_key_null_`), `('a\|b','c')` differs from `('a','b\|c')`, a trailing null counts, the source system changes the key | `tests/dbt/test_surrogate_key.py` |
 
 Pending: slim CI time on a PR that changes one model, quarantine rate over time, the share of orders whose city at order time differs from the current city, `merge` vs `insert_overwrite` timings, partitioning vs liquid clustering pruning, the slow query before and after, PII masking proof.
 

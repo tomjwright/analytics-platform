@@ -2,8 +2,8 @@
 
 import pytest
 
-from analytics_platform.cicd import main
-from analytics_platform.rollback import is_prod_tag, restore_statements, versions_for_run
+from analytics_platform.delivery.cicd import main
+from analytics_platform.operations.rollback import is_prod_tag, restore_statements, versions_for_run
 
 
 @pytest.mark.parametrize("tag", ["prod-2026-11-27-58b8181", "prod-2027-01-31-0a1b2c3"])

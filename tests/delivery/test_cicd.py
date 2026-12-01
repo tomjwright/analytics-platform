@@ -5,7 +5,7 @@ import json
 import subprocess
 from datetime import date
 
-from analytics_platform.cicd import DBT_DIR, build_args, main, pr_schemas, prod_tag
+from analytics_platform.delivery.cicd import DBT_DIR, build_args, main, pr_schemas, prod_tag
 
 
 def test_the_first_run_has_no_manifest_so_it_builds_everything(tmp_path):

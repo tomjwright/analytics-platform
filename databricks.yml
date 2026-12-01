@@ -5,7 +5,7 @@ bundle:
   name: analytics-platform
 
 include:
-  - resources/*.yml
+  - resources/*/*.yml
 
 artifacts:
   analytics_platform:

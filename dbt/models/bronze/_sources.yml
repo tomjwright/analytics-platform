@@ -1,6 +1,6 @@
 sources:
   - name: bronze
-    description: Loaded by the bronze_customers job task (src/analytics_platform/bronze.py), not by dbt.
+    description: Loaded by the bronze_customers job task (src/analytics_platform/ingestion/bronze.py), not by dbt.
     database: "{{ target.catalog }}"
     schema: "{{ target.schema ~ '_bronze' if target.name == 'dev' else 'bronze' }}"
     tables:
