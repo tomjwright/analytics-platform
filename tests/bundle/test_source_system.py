@@ -59,12 +59,15 @@ def test_the_source_exports_on_its_own_daily_schedule():
     assert schedule["quartz_cron_expression"].split()[3:] == ["*", "*", "?"]
 
 
-def test_the_pipeline_starts_when_a_customer_file_lands():
+def test_the_pipeline_starts_when_any_feeds_file_lands():
     tracer = job("customer_tracer")
     assert "schedule" not in tracer
     assert "pause_status" not in tracer["trigger"]
-    # Only the customers/ folder: this job loads Customers, and another feed's files must not start it.
-    assert tracer["trigger"]["file_arrival"]["url"] == f"{LANDING}/customers/"
+    # The whole landing folder: the job now loads every feed, and its bookmarks moved out in #45.
+    file_arrival = tracer["trigger"]["file_arrival"]
+    assert file_arrival["url"] == f"{LANDING}/"
+    # The feeds land a few seconds apart, so wait for a quiet minute and start once, not 4 times.
+    assert file_arrival["wait_after_last_change_seconds"] >= 60
 
 
 def test_only_dev_pauses_the_schedules():
