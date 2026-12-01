@@ -212,9 +212,26 @@ unit_tests:
           - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
           - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-02 06:00:00", _source_file: b.jsonl}
           - {order_id: o1, payment_sequential: "2", payment_type: voucher, payment_installments: "1", payment_value: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+          - {order_id: o2, payment_sequential: "1", payment_type: boleto, payment_installments: "1", payment_value: "20.00", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
     expect:
       rows:
         - {order_id: o1, payment_sequential: 1, payment_installments: 2, payment_value: 87.19, _source_file: b.jsonl}
+        - {order_id: o2, payment_sequential: 1, payment_installments: 1, payment_value: 20.00, _source_file: a.jsonl}
+
+  # From 2017-03-01 the source renames payment_value to payment_amount. Bronze's fixed columns don't
+  # include it, so Auto Loader puts it in _rescued_data as JSON text: read it from there.
+  - name: stg_payments_reads_the_renamed_payment_amount
+    model: stg_payments
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: source('bronze', 'payments')
+        rows:
+          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "1", _rescued_data: '{"payment_amount": "45.10"}', updated_at: "2017-03-01 10:00:00", _ingested_at: "2017-03-01 06:00:00", _source_file: a.jsonl}
+    expect:
+      rows:
+        - {order_id: o1, payment_sequential: 1, payment_value: 45.10}
 
   - name: order_quarantine_lists_bad_rows_and_orphans_with_a_reason
     model: order_quarantine
