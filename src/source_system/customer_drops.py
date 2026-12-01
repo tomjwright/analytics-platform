@@ -14,7 +14,7 @@ import json
 import random
 import sys
 import urllib.request
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -166,53 +166,49 @@ def generate(
 
 
 def business_date(run_date: date, launch_date: date, start: date) -> date:
-    """The Olist day a run exports up to: launch_date is start, and each real day after it is one Olist day later.
-
-    TODO(ticket 42):
-    - Keep it pure: no date.today(). The job passes the run date in, so any day can be rerun.
-    - A run before launch_date has no business date. Raise ValueError rather than return a day before start.
-    """
+    """The Olist day a run exports up to: launch_date is start, and each real day after it is one Olist day later."""
     if run_date < launch_date:
         raise ValueError("Run date is before launch date")
     return start + (run_date - launch_date)
 
 
 def days_to_export(last_exported: date | None, start: date, end: date) -> list[date]:
-    """The source's watermark window: every day after last_exported, up to end, inclusive and in order.
-
-    TODO(ticket 42):
-    - Nothing exported yet (None): the window starts at start.
-    - Already exported up to end or later: nothing to do, so [].
-    - timedelta(days=1) steps one day; `range` only works on integers.
-    """
+    """The source's watermark window: every day after last_exported, up to end, inclusive and in order."""
     if last_exported is None:
         int_dates = (end - start).days + 1
         return [start + timedelta(days=i) for i in range(int_dates)]
     if last_exported >= end:
         return []
     int_dates = (end - last_exported).days
-    return [last_exported + timedelta(days=i) for i in range(1,int_dates+1)]
+    return [last_exported + timedelta(days=i) for i in range(1, int_dates + 1)]
 
 
 def save_state(path: Path, state: SourceState) -> None:
-    """Write the state as JSON, so the next run carries on where this one stopped.
-
-    TODO(ticket 42):
-    - JSON has no date type: store dates as ISO strings (date.isoformat()).
-    - dataclasses.asdict(customer) turns a Customer into a dict.
-    - Create the parent folder if it is missing.
-    - Write beside the target, then rename, as `download` does: a crash mid-write must never
-      leave a half-written state file for the next run to read.
-    """
-    
+    """Write the state as JSON, beside the target first, so a crash mid-write never corrupts it."""
+    data = {
+        "last_exported": state.last_exported.isoformat() if state.last_exported else None,
+        "customers": {
+            unique_id: {**asdict(customer), "updated_at": customer.updated_at.isoformat()}
+            for unique_id, customer in state.customers.items()
+        },
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f"{path.name}.part")
+    partial.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    partial.replace(path)
 
 
 def load_state(path: Path) -> SourceState:
-    """The state save_state wrote, or a brand-new SourceState() if there is no file yet (the first run).
-
-    TODO(ticket 42): the reverse of save_state. date.fromisoformat turns the strings back into dates.
-    """
-    raise NotImplementedError
+    """The state save_state wrote, or a brand-new SourceState() on the very first run."""
+    if not path.exists():
+        return SourceState()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    customers = {
+        unique_id: Customer(**{**fields, "updated_at": date.fromisoformat(fields["updated_at"])})
+        for unique_id, fields in data["customers"].items()
+    }
+    last_exported = date.fromisoformat(data["last_exported"]) if data["last_exported"] else None
+    return SourceState(last_exported=last_exported, customers=customers)
 
 
 def write_drop(out: Path, day: date, rows: list[dict[str, str]]) -> Path:
@@ -242,17 +238,20 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--duplicate-rate", type=float, default=0.01)
     parser.add_argument("--malformed-rate", type=float, default=0.005)
     parser.add_argument("--address-change-rate", type=float, default=0.001)
-    args = parser.parse_args(argv)  # noqa: F841  # TODO(ticket 42): drop this noqa once main uses args
+    args = parser.parse_args(argv)
 
-    # TODO(ticket 42): export every day in the source's window, then remember how far it got.
-    # - Load the Olist Customers as before:
-    #     customers = load_customers(download("olist_customers_dataset.csv", args.cache),
-    #                                download("olist_orders_dataset.csv", args.cache))
-    #     rates = ChaosRates(args.duplicate_rate, args.malformed_rate, args.address_change_rate)
-    # - Work out the business date, and load the state from args.state.
-    # - For each day in days_to_export(...): advance the state, write_drop the rows, log_drop it,
-    #   then save_state. Saving after every day means a crash loses at most one day.
-    # - What happens if the run crashes after write_drop but before save_state? Why is that harmless?
+    end = business_date(args.run_date, args.launch_date, args.start)
+    customers = load_customers(
+        download("olist_customers_dataset.csv", args.cache),
+        download("olist_orders_dataset.csv", args.cache),
+    )
+    rates = ChaosRates(args.duplicate_rate, args.malformed_rate, args.address_change_rate)
+    state = load_state(args.state)
+    for day in days_to_export(state.last_exported, args.start, end):
+        state, rows = advance(state, customers, day, rates, args.seed)
+        log_drop(day, rows, write_drop(args.out, day, rows))
+        # After every day, so a crash loses at most that day, and rerunning rewrites the same bytes.
+        save_state(args.state, state)
     return 0
 
 
