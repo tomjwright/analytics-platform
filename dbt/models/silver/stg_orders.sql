@@ -73,8 +73,8 @@ candidates as (
             updated_at,
             _source_file,
             _ingested_at
-        from {{ this }}
-        where order_id in (select order_id from vaild)
+        from {{ this }} as current_orders
+        where current_orders.order_id in (select v.order_id from vaild as v)
     {% endif %}
 ),
 
