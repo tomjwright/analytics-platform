@@ -3,18 +3,32 @@ models:
     description: >
       SCD Type 2 Customer dimension, one row per version of each Customer, rebuilt from
       stg_customer_versions on every run. Versions are half-open: [valid_from, valid_to).
+    config:
+      contract: {enforced: true}
     columns:
       - name: customer_key
+        data_type: string
         data_tests: [unique, not_null]
       - name: customer_unique_id
+        data_type: string
         data_tests:
           - not_null
           - unique:
               config:
                 where: is_current
+      - name: zip_code_prefix
+        data_type: string
+      - name: city
+        data_type: string
+      - name: state
+        data_type: string
       - name: valid_from
+        data_type: date
         data_tests: [not_null]
+      - name: valid_to
+        data_type: date
       - name: is_current
+        data_type: boolean
         data_tests: [not_null]
 
 unit_tests:
