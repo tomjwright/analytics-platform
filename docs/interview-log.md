@@ -220,7 +220,9 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 
 **Answer:** "A Kimball star, because analysts ask questions in business terms (orders by customer region by month), and a star answers them with simple joins. Every fact has a declared grain: `fct_order_items` is one row per order and item number, `fct_payments` one row per order and payment sequence. `fct_orders` is an accumulating snapshot, one row per order, updated as it's approved, shipped and delivered, so lead times are just column differences. Dimensions are `dim_customer` (SCD2), `dim_product` and `dim_seller` (Type 1), and a generated `dim_date`."
 
-**Impact:** Pending: totals reconcile to source (order value in Gold equals the sum of payments) and grain tests (`unique` on the grain key) pass on every build.
+**Joining facts to Customers:** "Items and Payments don't carry a Customer or a purchase date, so they reach `dim_customer` through `stg_orders` on `order_id`, then take the Customer version valid on the purchase date. Facts never join each other at different grains; to compare them, I aggregate each to a shared grain first. Orphan Items whose Order hasn't arrived stay in Gold through a `left join`, with a warning, so revenue never silently loses a sale."
+
+**Impact:** "Grain uniqueness is tested on all 3 facts, and contracts are enforced on every Gold model. 40 dbt checks pass in dev, including 14 unit tests for the Customer joins, the late-arrival retries and the milestones. Pending: revenue reconciled to Olist totals."
 
 **How I'd do it differently:** "One Big Table, denormalised: faster for BI tools and simpler for casual users, but every attribute change means rewriting the wide table. Data Vault: better for many sources and full auditability, at the cost of more tables and a harder query layer."
 
@@ -241,8 +243,27 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 **At scale:** "A full replay re-reads all of Bronze every run: here that's 16,248 rows, but at TB scale it's the whole table. I'd make it incremental over changed Customers only: find the keys in today's new Bronze rows, rebuild just their versions from Bronze, and `merge` them into the dimension. The work then tracks today's changed Customers, not the size of history, and the result stays identical to a full replay, which I'd keep as a periodic reconciliation check."
 
 **Follow-ups:**
-- *"How do you handle a late-arriving dimension change?"* "It lands in Bronze with its real `updated_at`, so the next replay slots it into the right place: `lead()` closes the previous version at that date. Other versions keep their keys, because a key is the natural key plus `valid_from`. Only facts dated inside the changed interval re-point."
+- *"How do you handle a late-arriving dimension change?"* "It lands in Bronze with its real `updated_at`, so the next replay slots it into the right place: `lead()` closes the previous version at that date. Other versions keep their keys, because a key is the natural key plus `valid_from`. The facts then re-read every Order of a Customer whose version arrived since their last run, so the Orders dated inside the changed interval re-point to the new key."
+- *"What about an Order bought before your first file for that Customer?"* "The Customer existed; we just have no earlier history. The fact first tries the as-of join, then falls back to that Customer's earliest version. I rejected back-dating the first version to 1900, because it would claim an address history we never received."
 - *"Why must `valid_from` be in the key?"* "Without it, every version of a Customer hashes to the same key, and the `unique` test fails the moment anyone moves."
+
+### How do you handle late-arriving data?
+
+**Answer:** "The incremental facts re-read a row for 3 separate reasons, joined by `or`:
+1. **New or changed in Silver:** `_ingested_at` is at or after the newest one already in Gold, minus a 3-day overlap. The mark comes from Gold itself (`max(_ingested_at)` from `{{ this }}`), not from today, so a pipeline stopped for 10 days catches up on all 10.
+2. **Still waiting for its Customer:** any fact row with a null `customer_key`, with no age limit. Once the Customer lands, the key fills in and the row leaves the list.
+3. **Its Customer's history changed:** a Customer version that arrived since the mark. That covers a move effective 01-03 whose file arrives 01-10: the Orders from 01-03 already have the old key, which isn't null, so rule 2 would never touch them.
+
+The merge only updates a row when its `row_hash`, a hash of its business columns, has changed. Re-reading is cheap: unchanged rows are matched and skipped, not rewritten."
+
+**Impact:** "Unit tests feed each case: an Order 9 days old with a null key gets its Customer, an Order of the same age that already has a key isn't re-read, and an Order holding a superseded version moves to the late one while another Customer's Order stays put. The 3 rules are 1 shared dbt macro, so the 3 facts can't drift apart."
+
+**How I'd do it differently:** "Kimball's inferred member: insert a placeholder Customer when an Order arrives first, then fill it in. It keeps keys non-null, but `dim_customer` would have to accept rows from the facts, and ours is rebuilt from Silver. With CDC from the source, I'd re-read only the keys the change feed reports."
+
+**Follow-ups:**
+- *"Why `coalesce(max(...), '1900-01-01')`?"* "`max()` over an empty table is null, and `>= null` is never true. Without a floor, a Gold table created empty, before any Orders arrived, would never load anything, and nothing would fail."
+- *"Why 3 days?"* "It's an overlap for failed or overlapping runs, not a lateness limit. I'd agree it with the source owner and make it 1 named setting."
+- *"Why hash diffs?"* "Write volume follows real change, not the size of the re-read window. At TB scale, that means far fewer rewritten files and a smaller time-travel history."
 
 ### How do you generate surrogate keys?
 
