@@ -28,7 +28,11 @@ models:
         data_type: string
       - name: order_purchase_date
         data_type: date
-        data_tests: [not_null]
+        description: Null while the item or payment's Order hasn't arrived; filled in by the retry once it does.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: price
         data_type: decimal(10, 2)
         data_tests: [not_null]
@@ -63,7 +67,11 @@ models:
                 severity: warn
       - name: order_purchase_date
         data_type: date
-        data_tests: [not_null]
+        description: Null while the item or payment's Order hasn't arrived; filled in by the retry once it does.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: payment_type
         data_type: string
       - name: payment_installments
