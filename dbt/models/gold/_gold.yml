@@ -30,6 +30,10 @@ models:
       - name: is_current
         data_type: boolean
         data_tests: [not_null]
+      - name: _ingested_at
+        description: When this version arrived. The facts re-read a Customer's Orders when a version arrives late.
+        data_type: timestamp
+        data_tests: [not_null]
 
 unit_tests:
   - name: dim_customer_gives_a_moved_customer_two_chained_versions
@@ -42,6 +46,6 @@ unit_tests:
           - {customer_unique_id: u2, zip_code_prefix: "40020", city: salvador, state: BA, updated_at: "2017-01-02", _source_file: a.csv, _ingested_at: "2017-01-02 06:00:00"}
     expect:
       rows:
-        - {customer_unique_id: u1, city: sao paulo, valid_from: "2017-01-01", valid_to: "2017-01-05", is_current: false}
-        - {customer_unique_id: u1, city: campinas, valid_from: "2017-01-05", valid_to: null, is_current: true}
-        - {customer_unique_id: u2, city: salvador, valid_from: "2017-01-02", valid_to: null, is_current: true}
+        - {customer_unique_id: u1, city: sao paulo, valid_from: "2017-01-01", valid_to: "2017-01-05", is_current: false, _ingested_at: "2017-01-01 06:00:00"}
+        - {customer_unique_id: u1, city: campinas, valid_from: "2017-01-05", valid_to: null, is_current: true, _ingested_at: "2017-01-05 06:00:00"}
+        - {customer_unique_id: u2, city: salvador, valid_from: "2017-01-02", valid_to: null, is_current: true, _ingested_at: "2017-01-02 06:00:00"}

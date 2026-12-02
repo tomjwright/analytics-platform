@@ -154,8 +154,8 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
-            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
     expect:
       rows:
         - {order_id: o0, customer_key: k1, order_purchase_date: "2016-12-20", price: 58.90}
@@ -182,8 +182,8 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
-            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
     expect:
       rows:
         - {order_id: o1, payment_sequential: 1, payment_type: credit_card, payment_value: 30.00, customer_key: k1}
@@ -205,8 +205,8 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
-            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
     expect:
       rows:
         - {order_id: o1, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-08 15:00:00", days_to_deliver: 5, delivered_late: false}
@@ -234,8 +234,8 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
-            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
     expect:
       rows:
         - {order_id: o9, customer_key: k9}
@@ -265,8 +265,112 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
-            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
     expect:
       rows:
         - {order_id: o9, order_item_id: 1, customer_key: k9}
+
+  - name: fct_orders_moves_orders_to_a_late_arriving_customer_version
+    # u1 moved to campinas on 01-03, but that version only arrived on 01-10.
+    # o5 (bought 01-04) was written with k1, sao paulo, and is older than the 3-day window.
+    # It is re-read because u1 has a newly arrived version, and moves to k2. o6 (u2, old, no new version) is not re-read.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'h5' as order_key, 'o5' as order_id, 'k1' as customer_key, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-04 10:00:00' as updated_at, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'h6' as order_key, 'o6' as order_id, 'k3' as customer_key, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-02 10:00:00' as updated_at, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'h7' as order_key, 'o7' as order_id, 'k3' as customer_key, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-10 10:00:00' as updated_at, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-03' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-03' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-10 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, customer_key: k2}
+        - {order_id: o7, customer_key: k3}
+
+  - name: fct_order_items_moves_items_to_a_late_arriving_customer_version
+    # As fct_orders_moves_orders_to_a_late_arriving_customer_version, for 1 item per Order.
+    model: fct_order_items
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'i5' as order_item_key, 'o5' as order_id, cast(1 as int) as order_item_id, 'k1' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-04' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'i6' as order_item_key, 'o6' as order_id, cast(1 as int) as order_item_id, 'k3' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-02' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'i7' as order_item_key, 'o7' as order_id, cast(1 as int) as order_item_id, 'k3' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-10' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_order_items')
+        format: sql
+        rows: |
+            select 'o5' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-03' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-03' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-10 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, order_item_id: 1, customer_key: k2}
+        - {order_id: o7, order_item_id: 1, customer_key: k3}
+
+  - name: fct_payments_moves_payments_to_a_late_arriving_customer_version
+    # As fct_orders_moves_orders_to_a_late_arriving_customer_version, for 1 payment per Order.
+    model: fct_payments
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'y5' as payment_key, 'o5' as order_id, cast(1 as int) as payment_sequential, 'k1' as customer_key, date'2017-01-04' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'y6' as payment_key, 'o6' as order_id, cast(1 as int) as payment_sequential, 'k3' as customer_key, date'2017-01-02' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'y7' as payment_key, 'o7' as order_id, cast(1 as int) as payment_sequential, 'k3' as customer_key, date'2017-01-10' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_payments')
+        format: sql
+        rows: |
+            select 'o5' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-03' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-03' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-10 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, payment_sequential: 1, customer_key: k2}
+        - {order_id: o7, payment_sequential: 1, customer_key: k3}
