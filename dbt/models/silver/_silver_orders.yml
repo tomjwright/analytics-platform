@@ -55,10 +55,11 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o1, customer_unique_id: u1, order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, customer_unique_id: u1, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, customer_unique_id: u1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, 'u1' as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, 'u1' as customer_unique_id, 'approved' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:30:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, 'u1' as customer_unique_id, 'shipped' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-03 09:00:00' as updated_at, cast(null as string) as _rescued_data, 'c.jsonl' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00"}
@@ -70,11 +71,12 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o1, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, order_status: invoiced, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-02 06:00:00", _source_file: a.jsonl}
-          - {order_id: o2, order_status: approved, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o2, order_status: invoiced, updated_at: "2017-01-01 10:30:00", _ingested_at: "2017-01-01 06:00:00", _source_file: b.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, cast(null as string) as customer_unique_id, 'approved' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:30:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, cast(null as string) as customer_unique_id, 'invoiced' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:30:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o2' as order_id, cast(null as string) as customer_unique_id, 'approved' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:30:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o2' as order_id, cast(null as string) as customer_unique_id, 'invoiced' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:30:00' as updated_at, cast(null as string) as _rescued_data, 'b.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_status: invoiced}
@@ -87,10 +89,11 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: "", order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o2, order_status: created, updated_at: not-a-timestamp, _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o3, order_status: created, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select '' as order_id, cast(null as string) as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o2' as order_id, cast(null as string) as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, 'not-a-timestamp' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o3' as order_id, cast(null as string) as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o3}
@@ -111,8 +114,9 @@ unit_tests:
               cast(null as timestamp) as order_estimated_delivery_date,
               timestamp'2017-01-06 12:00:00' as updated_at, timestamp'2017-01-06 06:00:00' as _ingested_at, 'f.jsonl' as _source_file
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-07 06:00:00", _source_file: g.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, cast(null as string) as customer_unique_id, 'shipped' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-03 09:00:00' as updated_at, cast(null as string) as _rescued_data, 'g.jsonl' as _source_file, timestamp'2017-01-07 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_status: delivered, updated_at: "2017-01-06 12:00:00"}
@@ -133,8 +137,9 @@ unit_tests:
               cast(null as timestamp) as order_estimated_delivery_date,
               timestamp'2017-01-03 09:00:00' as updated_at, timestamp'2017-01-03 06:00:00' as _ingested_at, 'c.jsonl' as _source_file
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, cast(null as string) as customer_unique_id, 'shipped' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-03 09:00:00' as updated_at, cast(null as string) as _rescued_data, 'c.jsonl' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_status: shipped, updated_at: "2017-01-03 09:00:00", _ingested_at: "2017-01-03 06:00:00", _source_file: c.jsonl}
@@ -155,9 +160,10 @@ unit_tests:
               cast(null as timestamp) as order_estimated_delivery_date,
               timestamp'2017-01-10 09:00:00' as updated_at, timestamp'2017-01-10 06:00:00' as _ingested_at, 'j.jsonl' as _source_file
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o2, order_status: created, updated_at: "2017-01-05 10:00:00", _ingested_at: "2017-01-05 06:00:00", _source_file: e.jsonl}
-          - {order_id: o3, order_status: created, updated_at: "2017-01-08 10:00:00", _ingested_at: "2017-01-08 06:00:00", _source_file: h.jsonl}
+        format: sql
+        rows: |
+            select 'o2' as order_id, cast(null as string) as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-05 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'e.jsonl' as _source_file, timestamp'2017-01-05 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o3' as order_id, cast(null as string) as customer_unique_id, 'created' as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-08 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'h.jsonl' as _source_file, timestamp'2017-01-08 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o3}
@@ -169,12 +175,13 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'order_items')
-        rows:
-          - {order_id: o1, order_item_id: "1", product_id: p1, seller_id: s1, price: "58.9", freight_value: "13.29", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, order_item_id: "1", product_id: p1, seller_id: s1, price: "58.9", freight_value: "13.29", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, order_item_id: "2", product_id: p2, seller_id: s1, price: n/a, freight_value: "5.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, order_item_id: "3", product_id: p3, seller_id: s1, price: "9.9", freight_value: "1.0", updated_at: not-a-timestamp, _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: " o2 ", order_item_id: "1", product_id: " p4 ", seller_id: s2, price: "10.5", freight_value: "2.0", shipping_limit_date: "2017-01-04 10:00:00", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as string) as shipping_limit_date, '58.9' as price, '13.29' as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '1' as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as string) as shipping_limit_date, '58.9' as price, '13.29' as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '2' as order_item_id, 'p2' as product_id, 's1' as seller_id, cast(null as string) as shipping_limit_date, 'n/a' as price, '5.0' as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '3' as order_item_id, 'p3' as product_id, 's1' as seller_id, cast(null as string) as shipping_limit_date, '9.9' as price, '1.0' as freight_value, 'not-a-timestamp' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select ' o2 ' as order_id, '1' as order_item_id, ' p4 ' as product_id, 's2' as seller_id, '2017-01-04 10:00:00' as shipping_limit_date, '10.5' as price, '2.0' as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_item_id: 1, product_id: p1, seller_id: s1, price: 58.90, freight_value: 13.29, shipping_limit_date: null}
@@ -195,8 +202,9 @@ unit_tests:
               cast(null as decimal(10, 2)) as freight_value,
               timestamp'2017-01-05 10:00:00' as updated_at, timestamp'2017-01-05 06:00:00' as _ingested_at, 'e.jsonl' as _source_file
       - input: source('bronze', 'order_items')
-        rows:
-          - {order_id: o1, order_item_id: "1", price: "58.9", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-06 06:00:00", _source_file: f.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as order_item_id, cast(null as string) as product_id, cast(null as string) as seller_id, cast(null as string) as shipping_limit_date, '58.9' as price, cast(null as string) as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'f.jsonl' as _source_file, timestamp'2017-01-06 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, order_item_id: 1, price: 60.00}
@@ -208,11 +216,12 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'payments')
-        rows:
-          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "2", payment_value: "87.19", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-02 06:00:00", _source_file: b.jsonl}
-          - {order_id: o1, payment_sequential: "2", payment_type: voucher, payment_installments: "1", payment_value: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o2, payment_sequential: "1", payment_type: boleto, payment_installments: "1", payment_value: "20.00", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as payment_sequential, 'credit_card' as payment_type, '2' as payment_installments, '87.19' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '1' as payment_sequential, 'credit_card' as payment_type, '2' as payment_installments, '87.19' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '2' as payment_sequential, 'voucher' as payment_type, '1' as payment_installments, 'n/a' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o2' as order_id, '1' as payment_sequential, 'boleto' as payment_type, '1' as payment_installments, '20.00' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, payment_sequential: 1, payment_installments: 2, payment_value: 87.19, _source_file: b.jsonl}
@@ -227,8 +236,9 @@ unit_tests:
         is_incremental: false
     given:
       - input: source('bronze', 'payments')
-        rows:
-          - {order_id: o1, payment_sequential: "1", payment_type: credit_card, payment_installments: "1", _rescued_data: '{"payment_amount": "45.10"}', updated_at: "2017-03-01 10:00:00", _ingested_at: "2017-03-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as payment_sequential, 'credit_card' as payment_type, '1' as payment_installments, cast(null as string) as payment_value, '2017-03-01 10:00:00' as updated_at, '{"payment_amount": "45.10"}' as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-03-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
         - {order_id: o1, payment_sequential: 1, payment_value: 45.10}
@@ -237,21 +247,24 @@ unit_tests:
     model: order_quarantine
     given:
       - input: source('bronze', 'orders')
-        rows:
-          - {order_id: o1, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: "", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o2, updated_at: not-a-timestamp, _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, cast(null as string) as customer_unique_id, cast(null as string) as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select '' as order_id, cast(null as string) as customer_unique_id, cast(null as string) as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o2' as order_id, cast(null as string) as customer_unique_id, cast(null as string) as order_status, cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at, cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date, cast(null as string) as order_estimated_delivery_date, 'not-a-timestamp' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
       - input: source('bronze', 'order_items')
-        rows:
-          - {order_id: o1, order_item_id: "1", price: "58.9", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, order_item_id: "2", price: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: orphan-1, order_item_id: "1", price: "10.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: " ", order_item_id: "1", price: "10.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as order_item_id, cast(null as string) as product_id, cast(null as string) as seller_id, cast(null as string) as shipping_limit_date, '58.9' as price, cast(null as string) as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '2' as order_item_id, cast(null as string) as product_id, cast(null as string) as seller_id, cast(null as string) as shipping_limit_date, 'n/a' as price, cast(null as string) as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'orphan-1' as order_id, '1' as order_item_id, cast(null as string) as product_id, cast(null as string) as seller_id, cast(null as string) as shipping_limit_date, '10.0' as price, cast(null as string) as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select ' ' as order_id, '1' as order_item_id, cast(null as string) as product_id, cast(null as string) as seller_id, cast(null as string) as shipping_limit_date, '10.0' as price, cast(null as string) as freight_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
       - input: source('bronze', 'payments')
-        rows:
-          - {order_id: o1, payment_sequential: "1", payment_value: n/a, updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: orphan-2, payment_sequential: "1", payment_value: "5.0", updated_at: "2017-01-01 10:00:00", _ingested_at: "2017-01-01 06:00:00", _source_file: a.jsonl}
-          - {order_id: o1, payment_sequential: "2", payment_value: null, _rescued_data: '{"payment_amount": "45.10"}', updated_at: "2017-03-01 10:00:00", _ingested_at: "2017-03-01 06:00:00", _source_file: b.jsonl}
+        format: sql
+        rows: |
+            select 'o1' as order_id, '1' as payment_sequential, cast(null as string) as payment_type, cast(null as string) as payment_installments, 'n/a' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'orphan-2' as order_id, '1' as payment_sequential, cast(null as string) as payment_type, cast(null as string) as payment_installments, '5.0' as payment_value, '2017-01-01 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'o1' as order_id, '2' as payment_sequential, cast(null as string) as payment_type, cast(null as string) as payment_installments, cast(null as string) as payment_value, '2017-03-01 10:00:00' as updated_at, '{"payment_amount": "45.10"}' as _rescued_data, 'b.jsonl' as _source_file, timestamp'2017-03-01 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
       - input: ref('stg_orders')
         rows:
           - {order_id: o1}
