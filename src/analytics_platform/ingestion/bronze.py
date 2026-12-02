@@ -125,6 +125,8 @@ def read_drops(spark: SparkSession, feed: Feed, source: str, schema_location: st
             .option("cloudFiles.format", feed.file_format)
             .option("cloudFiles.schemaLocation", schema_location)
             .option("cloudFiles.schemaEvolutionMode", "rescue")
+            # Don't turn the ingest_date=... folder into a column: it isn't in the Bronze table (_file_drop_date is).
+            .option("cloudFiles.partitionColumns", "")
             .option("header", "true")
             .load(source)
         )
