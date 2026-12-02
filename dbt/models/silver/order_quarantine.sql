@@ -123,7 +123,7 @@ missing_order_for_order_item as (
         order_items._ingested_at
     from {{ source('bronze', 'order_items') }} order_items
     left join {{ ref('stg_orders') }} as orders on order_items.order_id = orders.order_id
-    where nullif(trim(order_items.order_id), '') is null or orders.order_id is null
+    where nullif(trim(orders.order_id), '') is null
 ),
 
 missing_order_for_payment as (
@@ -138,7 +138,7 @@ missing_order_for_payment as (
         payments._ingested_at
     from {{ source('bronze', 'payments') }} payments
     left join {{ ref('stg_orders') }} as orders on payments.order_id = orders.order_id
-    where nullif(trim(payments.order_id), '') is null or orders.order_id is null
+    where nullif(trim(orders.order_id), '') is null
 )
 
 select 
