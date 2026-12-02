@@ -1,4 +1,4 @@
-# Ticket 04's tracer slice: File Drop -> Bronze -> stg_customers -> dim_customer.
+# Ticket 04's tracer slice: File Drop -> Bronze -> stg_customer_versions -> dim_customer.
 # Ticket 42: it starts when the source's file lands, and only ingests. Storage is in storage.yml.
 resources:
   jobs:
