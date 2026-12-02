@@ -22,14 +22,6 @@ remove_errors as (
         and zip_code_prefix is not null
 ),
 
-deduped as (
-    select * from remove_errors
-    qualify row_number() over (
-        partition by customer_unique_id, updated_at
-        order by _ingested_at desc, _source_file desc
-    ) = 1
-),
-
 compare_versions as (
     select
         *,
@@ -40,16 +32,24 @@ compare_versions as (
         lag(zip_code_prefix, 1)
             over (partition by customer_unique_id order by updated_at asc, _ingested_at asc)
             as previous_zip_code_prefix
-    from deduped
+    from remove_errors
 ),
 
-final as (
+filtered as (
     select *
     from compare_versions
     where
         previous_zip_code_prefix is distinct from zip_code_prefix
         or previous_city is distinct from city
         or previous_state is distinct from state
+)
+
+final as (
+    select * from filtered
+    qualify row_number() over (
+        partition by customer_unique_id, updated_at
+        order by _ingested_at desc, _source_file desc
+    ) = 1
 )
 
 select

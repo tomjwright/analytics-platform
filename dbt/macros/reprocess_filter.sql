@@ -4,7 +4,7 @@
 {% macro reprocess_filter(table_name, columns) -%}
 
     where
-        {{ table_name }}._ingested_at
+        greatest({{ table_name }}._ingested_at, orders._ingested_at)
         >= (
             select coalesce(max(max_ingested_at._ingested_at), timestamp '1900-01-01') - interval 3 days
             from {{ this }} as max_ingested_at
@@ -18,7 +18,7 @@
                 {% for column in columns %}
                     current_data.{{ column }}{% if not loop.last %}, {% endif %}
     {% endfor %}
-            FROM {{ this }} as current_data
+            from {{ this }} as current_data
             where current_data.customer_key is null
         )
         or orders.customer_unique_id in (
