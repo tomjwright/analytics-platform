@@ -16,8 +16,12 @@ models:
         data_type: int
         data_tests: [not_null]
       - name: customer_key
+        description: Null until a late-arriving Customer lands; every run retries those rows.
         data_type: string
-        data_tests: [not_null]
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: product_id
         data_type: string
       - name: seller_id
@@ -32,6 +36,9 @@ models:
         data_type: decimal(10, 2)
       - name: _ingested_at
         data_type: timestamp
+      - name: row_hash
+        description: Hash of every column except _ingested_at. The merge only rewrites a row when this changes.
+        data_type: string
 
   - name: fct_payments
     description: Transaction fact. 1 row per payment of an Order (order_id + payment_sequential).
@@ -48,8 +55,12 @@ models:
         data_type: int
         data_tests: [not_null]
       - name: customer_key
+        description: Null until a late-arriving Customer lands; every run retries those rows.
         data_type: string
-        data_tests: [not_null]
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: order_purchase_date
         data_type: date
         data_tests: [not_null]
@@ -62,6 +73,9 @@ models:
         data_tests: [not_null]
       - name: _ingested_at
         data_type: timestamp
+      - name: row_hash
+        description: Hash of every column except _ingested_at. The merge only rewrites a row when this changes.
+        data_type: string
 
   - name: fct_orders
     description: >
@@ -77,8 +91,12 @@ models:
         data_type: string
         data_tests: [not_null]
       - name: customer_key
+        description: Null until a late-arriving Customer lands; every run retries those rows.
         data_type: string
-        data_tests: [not_null]
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: order_status
         data_type: string
         data_tests: [not_null]
@@ -101,6 +119,9 @@ models:
         data_type: timestamp
       - name: _ingested_at
         data_type: timestamp
+      - name: row_hash
+        description: Hash of every column except _ingested_at. The merge only rewrites a row when this changes.
+        data_type: string
 
 unit_tests:
   - name: fct_order_items_uses_the_customer_version_valid_at_purchase
@@ -183,3 +204,61 @@ unit_tests:
         - {order_id: o1, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-08 15:00:00", days_to_deliver: 5, delivered_late: false}
         - {order_id: o2, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-12 15:00:00", days_to_deliver: 9, delivered_late: true}
         - {order_id: o3, order_status: shipped, shipped_at: "2017-01-04 09:00:00", delivered_at: null, days_to_deliver: null, delivered_late: null}
+
+  - name: fct_orders_retries_a_late_arriving_customer
+    # o9 was written on day 1 before u9's Customer file arrived, so its customer_key is null.
+    # u9 has landed since. o8 and o9 are both older than the 3-day window: only o9 is re-read, for its null key.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'h8' as order_key, 'o8' as order_id, 'k8' as customer_key, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-01 10:00:00' as updated_at, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x8' as row_hash
+            union all select 'h9' as order_key, 'o9' as order_id, cast(null as string) as customer_key, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-01 10:00:00' as updated_at, timestamp'2017-01-01 06:00:00' as _ingested_at, 'x9' as row_hash
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o8' as order_id, 'u8' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'o9' as order_id, 'u9' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+    expect:
+      rows:
+        - {order_id: o9, customer_key: k9}
+
+  - name: fct_order_items_retries_a_late_arriving_customer
+    # As fct_orders_retries_a_late_arriving_customer, for an item of o9.
+    model: fct_order_items
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'i8' as order_item_key, 'o8' as order_id, cast(1 as int) as order_item_id, 'k8' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-01' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x8' as row_hash
+            union all select 'i9' as order_item_key, 'o9' as order_id, cast(1 as int) as order_item_id, cast(null as string) as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-01' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-01 06:00:00' as _ingested_at, 'x9' as row_hash
+      - input: ref('stg_order_items')
+        format: sql
+        rows: |
+            select 'o8' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'o9' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o8' as order_id, 'u8' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'o9' as order_id, 'u9' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-01 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-01 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-01 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k8' as customer_key, 'u8' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+            union all select 'k9' as customer_key, 'u9' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
+    expect:
+      rows:
+        - {order_id: o9, order_item_id: 1, customer_key: k9}

@@ -43,6 +43,13 @@ def test_each_fact_merges_on_its_key(nodes, model, key):
 
 
 @pytest.mark.parametrize("model", FACTS)
+def test_each_fact_only_rewrites_rows_that_changed(nodes, model):
+    node = nodes[f"model.analytics_platform.{model}"]
+    assert "row_hash" in node["columns"]
+    assert node["config"]["matched_condition"] == "DBT_INTERNAL_SOURCE.row_hash <> DBT_INTERNAL_DEST.row_hash"
+
+
+@pytest.mark.parametrize("model", FACTS)
 def test_each_fact_joins_the_customer_dimension(nodes, model):
     assert "model.analytics_platform.dim_customer" in nodes[f"model.analytics_platform.{model}"]["depends_on"]["nodes"]
 
