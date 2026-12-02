@@ -277,3 +277,33 @@ unit_tests:
         - {entity: order_items, reason: missing_order_id, order_id: " "}
         - {entity: payments, reason: bad_payment_value, order_id: o1}
         - {entity: payments, reason: missing_order, order_id: orphan-2}
+
+  - name: stg_orders_an_empty_silver_table_still_loads_bronze
+    # First deploy before any Order files: stg_orders is built empty, and max(_ingested_at) is null.
+    model: stg_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select cast(null as string) as order_id, cast(null as string) as customer_unique_id,
+              cast(null as string) as order_status, cast(null as timestamp) as order_purchase_timestamp,
+              cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date,
+              cast(null as timestamp) as order_delivered_customer_date,
+              cast(null as timestamp) as order_estimated_delivery_date, cast(null as timestamp) as updated_at,
+              cast(null as timestamp) as _ingested_at, cast(null as string) as _source_file
+            where false
+      - input: source('bronze', 'orders')
+        format: sql
+        rows: |
+            select 'o1' as order_id, 'u1' as customer_unique_id, 'created' as order_status,
+              cast(null as string) as order_purchase_timestamp, cast(null as string) as order_approved_at,
+              cast(null as string) as order_delivered_carrier_date, cast(null as string) as order_delivered_customer_date,
+              cast(null as string) as order_estimated_delivery_date, '2017-01-01 10:00:00' as updated_at,
+              cast(null as string) as _rescued_data, 'a.jsonl' as _source_file,
+              timestamp'2017-01-01 06:00:00' as _ingested_at, date'2017-01-01' as _file_drop_date
+    expect:
+      rows:
+        - {order_id: o1}
