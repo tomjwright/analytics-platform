@@ -222,7 +222,7 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 
 **Joining facts to Customers:** "Items and Payments don't carry a Customer or a purchase date, so they reach `dim_customer` through `stg_orders` on `order_id`, then take the Customer version valid on the purchase date. Facts never join each other at different grains; to compare them, I aggregate each to a shared grain first. Orphan Items whose Order hasn't arrived stay in Gold through a `left join`, with a warning, so revenue never silently loses a sale."
 
-**Impact:** "Grain uniqueness is tested on all 3 facts, and contracts are enforced on every Gold model. 40 dbt checks pass in dev, including 14 unit tests for the Customer joins, the late-arrival retries and the milestones. Pending: revenue reconciled to Olist totals."
+**Impact:** "Grain uniqueness is tested on all 3 facts, and contracts are enforced on every Gold model. 40 dbt checks pass in dev, including 8 fact unit tests for the Customer joins, the late-arrival retries and the milestones. Pending: revenue reconciled to Olist totals."
 
 **How I'd do it differently:** "One Big Table, denormalised: faster for BI tools and simpler for casual users, but every attribute change means rewriting the wide table. Data Vault: better for many sources and full auditability, at the cost of more tables and a harder query layer."
 
