@@ -6,7 +6,7 @@ with bronze as (
 
     {% if is_incremental() %}        -- false on the first run, true on every run after
         where _ingested_at >= (
-            select coalesce(max(current_orders._ingested_at), timestamp'1900-01-01') - interval 3 days
+            select coalesce(max(current_orders._ingested_at), timestamp '1900-01-01') - interval 3 days
             from {{ this }} as current_orders
         )
     {% endif %}
