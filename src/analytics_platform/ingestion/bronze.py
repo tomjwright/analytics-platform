@@ -18,7 +18,7 @@ from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col, current_timestamp, regexp_extract, to_date
-from pyspark.sql.types import DateType, StringType, StructField, StructType, TimestampType
+from pyspark.sql.types import StringType, StructField, StructType
 
 
 def strings(*names: str) -> StructType:
@@ -146,25 +146,21 @@ def with_ingest_metadata(df: DataFrame) -> DataFrame:
     )
 
 
-def create_empty_table(spark: SparkSession, feed: Feed, table: str) -> None:
-    """Create the feed's Bronze table with no rows, unless it already exists.
-
-    So dbt finds the table even before the source has sent its first file (#47)."""
-    schema = StructType(
-        [
-            *feed.schema.fields,
-            StructField("_rescued_data", StringType(), True),
-            StructField("_source_file", StringType(), False),
-            StructField("_ingested_at", TimestampType(), True),
-            StructField("_file_drop_date", DateType(), True),
-        ]
-    )
-    spark.createDataFrame([], schema).write.mode("ignore").partitionBy("_file_drop_date").saveAsTable(table)
+def bronze_table_ddl(feed: Feed, table: str) -> str:
+    """The feed's empty Bronze table, unless it exists. ingest and dbt_ci both run it, so dbt finds it early (#47)."""
+    columns = [f"{field.name} STRING" for field in feed.schema.fields]
+    columns += [
+        "_rescued_data STRING",
+        "_source_file STRING NOT NULL",
+        "_ingested_at TIMESTAMP",
+        "_file_drop_date DATE",
+    ]
+    return f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(columns)}) PARTITIONED BY (_file_drop_date)"
 
 
 def ingest(spark: SparkSession, feed: Feed, paths: BronzePaths, auto_loader: bool = True) -> None:
 
-    create_empty_table(spark, feed, paths.table)
+    spark.sql(bronze_table_ddl(feed, paths.table))
     if not Path(paths.source).exists():
         return
 

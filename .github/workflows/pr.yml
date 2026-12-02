@@ -167,5 +167,15 @@ jobs:
         run: |
           mkdir -p state 
           databricks fs cp dbfs:/Volumes/staging/ops/artifacts/manifest.json state/manifest.json || echo "No manifest yet"
+      - name: Create the Bronze tables staging doesn't have yet
+        # A new feed's table only appears on deploy, after merge. Same empty table the deploy creates.
+        run: |
+          set -o pipefail
+          uv run python -m analytics_platform.delivery.cicd bronze-tables staging bronze | while IFS= read -r statement; do
+            jq -n --arg s "$statement" '{warehouse_id: "63496ac182465c07", statement: $s, wait_timeout: "50s"}' > request.json
+            state=$(databricks api post /api/2.0/sql/statements --json @request.json | jq -r .status.state)
+            echo "$state: $statement"
+            [ "$state" = SUCCEEDED ] || exit 1
+          done
       - name: Build the changed models
         run: uv run python -m analytics_platform.delivery.cicd build state
