@@ -42,6 +42,7 @@ unit_tests:
           - {customer_unique_id: u2, zip_code_prefix: "40020", city: salvador, state: BA, updated_at: "2017-01-02", _source_file: a.csv, _ingested_at: "2017-01-02 06:00:00"}
     expect:
       rows:
-        - {customer_unique_id: u1, city: sao paulo, valid_from: "2017-01-01", valid_to: "2017-01-05", is_current: false}
+        # A first version is valid from the beginning of time: Orders bought before our first file still find it.
+        - {customer_unique_id: u1, city: sao paulo, valid_from: "1900-01-01", valid_to: "2017-01-05", is_current: false}
         - {customer_unique_id: u1, city: campinas, valid_from: "2017-01-05", valid_to: null, is_current: true}
-        - {customer_unique_id: u2, city: salvador, valid_from: "2017-01-02", valid_to: null, is_current: true}
+        - {customer_unique_id: u2, city: salvador, valid_from: "1900-01-01", valid_to: null, is_current: true}

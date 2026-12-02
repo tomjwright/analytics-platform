@@ -104,7 +104,7 @@ models:
 
 unit_tests:
   - name: fct_order_items_uses_the_customer_version_valid_at_purchase
-    # u1 moved on 2017-01-05. o0 was bought before u1's first version, so it gets the earliest one.
+    # u1 moved on 2017-01-05. o0 was bought before our first file; u1's first version is valid from 1900, so it matches.
     model: fct_order_items
     overrides:
       macros:
@@ -125,7 +125,7 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'1900-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
             union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
     expect:
       rows:
@@ -153,7 +153,7 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'1900-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
             union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
     expect:
       rows:
@@ -176,7 +176,7 @@ unit_tests:
       - input: ref('dim_customer')
         format: sql
         rows: |
-            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'1900-01-01' as valid_from, date'2017-01-05' as valid_to, cast(false as boolean) as is_current
             union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-05' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current
     expect:
       rows:
