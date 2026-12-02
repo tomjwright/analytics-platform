@@ -5,7 +5,10 @@ with bronze as (
     from {{ source('bronze', 'order_items') }}
 
     {% if is_incremental() %}        -- false on the first run, true on every run after
-        where _ingested_at >= (select max(current_order_items._ingested_at) - interval 3 days from {{ this }} as current_order_items)
+        where _ingested_at >= (
+            select max(current_order_items._ingested_at) - interval 3 days
+            from {{ this }} as current_order_items
+        )
     {% endif %}
 
 ),
