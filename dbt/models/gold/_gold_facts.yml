@@ -190,7 +190,7 @@ unit_tests:
         - {order_id: o1, payment_sequential: 2, payment_type: voucher, payment_value: 10.00, customer_key: k1}
 
   - name: fct_orders_fills_in_each_milestone
-    # o1 arrived early, o2 late, o3 is still on its way.
+    # o1 arrived early, o2 late, o3 is still on its way. o4 arrived on the estimated day, which Olist stores at midnight.
     model: fct_orders
     overrides:
       macros:
@@ -202,6 +202,7 @@ unit_tests:
             select 'o1' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-03 10:00:00' as order_purchase_timestamp, timestamp'2017-01-03 11:00:00' as order_approved_at, timestamp'2017-01-04 09:00:00' as order_delivered_carrier_date, timestamp'2017-01-08 15:00:00' as order_delivered_customer_date, timestamp'2017-01-10 00:00:00' as order_estimated_delivery_date, timestamp'2017-01-08 15:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-07 06:00:00' as _ingested_at
             union all select 'o2' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-03 10:00:00' as order_purchase_timestamp, timestamp'2017-01-03 11:00:00' as order_approved_at, timestamp'2017-01-04 09:00:00' as order_delivered_carrier_date, timestamp'2017-01-12 15:00:00' as order_delivered_customer_date, timestamp'2017-01-10 00:00:00' as order_estimated_delivery_date, timestamp'2017-01-12 15:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-07 06:00:00' as _ingested_at
             union all select 'o3' as order_id, 'u1' as customer_unique_id, 'shipped' as order_status, timestamp'2017-01-03 10:00:00' as order_purchase_timestamp, timestamp'2017-01-03 11:00:00' as order_approved_at, timestamp'2017-01-04 09:00:00' as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, timestamp'2017-01-10 00:00:00' as order_estimated_delivery_date, timestamp'2017-01-04 09:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-07 06:00:00' as _ingested_at
+            union all select 'o4' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-03 10:00:00' as order_purchase_timestamp, timestamp'2017-01-03 11:00:00' as order_approved_at, timestamp'2017-01-04 09:00:00' as order_delivered_carrier_date, timestamp'2017-01-10 15:00:00' as order_delivered_customer_date, timestamp'2017-01-10 00:00:00' as order_estimated_delivery_date, timestamp'2017-01-10 15:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-07 06:00:00' as _ingested_at
       - input: ref('dim_customer')
         format: sql
         rows: |
@@ -212,6 +213,7 @@ unit_tests:
         - {order_id: o1, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-08 15:00:00", days_to_deliver: 5, delivered_late: false}
         - {order_id: o2, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-12 15:00:00", days_to_deliver: 9, delivered_late: true}
         - {order_id: o3, order_status: shipped, shipped_at: "2017-01-04 09:00:00", delivered_at: null, days_to_deliver: null, delivered_late: null}
+        - {order_id: o4, order_status: delivered, shipped_at: "2017-01-04 09:00:00", delivered_at: "2017-01-10 15:00:00", days_to_deliver: 7, delivered_late: false}
 
   - name: fct_orders_retries_a_late_arriving_customer
     # o9 was written on day 1 before u9's Customer file arrived, so its customer_key is null.
@@ -374,3 +376,106 @@ unit_tests:
       rows:
         - {order_id: o5, payment_sequential: 1, customer_key: k2}
         - {order_id: o7, payment_sequential: 1, customer_key: k3}
+
+  - name: fct_order_items_rereads_items_when_their_order_is_corrected
+    # o5's item arrived on 01-04, outside the window. Its Order was corrected on 01-10: bought 01-02, not 01-04,
+    # so the item moves to the date and Customer version of 01-02. o6's Order didn't change, so its item isn't re-read.
+    model: fct_order_items
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'i5' as order_item_key, 'o5' as order_id, cast(1 as int) as order_item_id, 'k2' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-04' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'i6' as order_item_key, 'o6' as order_id, cast(1 as int) as order_item_id, 'k3' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-02' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'i7' as order_item_key, 'o7' as order_id, cast(1 as int) as order_item_id, 'k3' as customer_key, 'p1' as product_id, 's1' as seller_id, date'2017-01-10' as order_purchase_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_order_items')
+        format: sql
+        rows: |
+            select 'o5' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, cast(1 as int) as order_item_id, 'p1' as product_id, 's1' as seller_id, cast(null as timestamp) as shipping_limit_date, cast(58.90 as decimal(10, 2)) as price, cast(13.29 as decimal(10, 2)) as freight_value, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-03' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-03' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, order_item_id: 1, customer_key: k1, order_purchase_date: "2017-01-02"}
+        - {order_id: o7, order_item_id: 1, customer_key: k3, order_purchase_date: "2017-01-10"}
+
+  - name: fct_payments_rereads_payments_when_their_order_is_corrected
+    # As fct_order_items_rereads_items_when_their_order_is_corrected, for 1 payment per Order.
+    model: fct_payments
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'y5' as payment_key, 'o5' as order_id, cast(1 as int) as payment_sequential, 'k2' as customer_key, date'2017-01-04' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'y6' as payment_key, 'o6' as order_id, cast(1 as int) as payment_sequential, 'k3' as customer_key, date'2017-01-02' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'y7' as payment_key, 'o7' as order_id, cast(1 as int) as payment_sequential, 'k3' as customer_key, date'2017-01-10' as order_purchase_date, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_payments')
+        format: sql
+        rows: |
+            select 'o5' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, cast(1 as int) as payment_sequential, 'credit_card' as payment_type, cast(1 as int) as payment_installments, cast(30.00 as decimal(10, 2)) as payment_value, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, date'2017-01-03' as valid_to, cast(false as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k2' as customer_key, 'u1' as customer_unique_id, '13015' as zip_code_prefix, 'campinas' as city, 'SP' as state, date'2017-01-03' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, payment_sequential: 1, customer_key: k1, order_purchase_date: "2017-01-02"}
+        - {order_id: o7, payment_sequential: 1, customer_key: k3, order_purchase_date: "2017-01-10"}
+
+  - name: fct_orders_repoints_orders_whose_customer_version_was_removed
+    # A correction said u1 never moved, so version kx left dim_customer. o5 is outside the window and still holds kx.
+    # It is re-read and moves to k1. o6's key k3 still exists, so it isn't re-read.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        rows: |
+            select 'h5' as order_key, 'o5' as order_id, 'kx' as customer_key, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-04 10:00:00' as updated_at, timestamp'2017-01-04 06:00:00' as _ingested_at, 'x5' as row_hash
+            union all select 'h6' as order_key, 'o6' as order_id, 'k3' as customer_key, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-02 10:00:00' as updated_at, timestamp'2017-01-02 06:00:00' as _ingested_at, 'x6' as row_hash
+            union all select 'h7' as order_key, 'o7' as order_id, 'k3' as customer_key, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as purchased_at, cast(null as timestamp) as approved_at, cast(null as timestamp) as shipped_at, cast(null as timestamp) as delivered_at, cast(null as timestamp) as estimated_delivery_at, cast(null as int) as days_to_deliver, cast(null as boolean) as delivered_late, timestamp'2017-01-10 10:00:00' as updated_at, timestamp'2017-01-10 06:00:00' as _ingested_at, 'x7' as row_hash
+      - input: ref('stg_orders')
+        format: sql
+        rows: |
+            select 'o5' as order_id, 'u1' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-04 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-04 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at
+            union all select 'o6' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-02 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-02 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at
+            union all select 'o7' as order_id, 'u2' as customer_unique_id, 'delivered' as order_status, timestamp'2017-01-10 10:00:00' as order_purchase_timestamp, cast(null as timestamp) as order_approved_at, cast(null as timestamp) as order_delivered_carrier_date, cast(null as timestamp) as order_delivered_customer_date, cast(null as timestamp) as order_estimated_delivery_date, timestamp'2017-01-10 10:00:00' as updated_at, 'a.jsonl' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at
+      - input: ref('dim_customer')
+        format: sql
+        rows: |
+            select 'k1' as customer_key, 'u1' as customer_unique_id, '01001' as zip_code_prefix, 'sao paulo' as city, 'SP' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+            union all select 'k3' as customer_key, 'u2' as customer_unique_id, '40020' as zip_code_prefix, 'salvador' as city, 'BA' as state, date'2017-01-01' as valid_from, cast(null as date) as valid_to, cast(true as boolean) as is_current, timestamp'2017-01-01 06:00:00' as _ingested_at
+    expect:
+      rows:
+        - {order_id: o5, customer_key: k1}
+        - {order_id: o7, customer_key: k3}
