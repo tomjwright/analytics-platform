@@ -19,7 +19,7 @@ with orders_data as (
         cast(
             datediff(day, orders.order_purchase_timestamp, orders.order_delivered_customer_date) as int
         ) as days_to_deliver,
-        to_date(orders.order_delivered_customer_date) 
+        to_date(orders.order_delivered_customer_date)
         > to_date(orders.order_estimated_delivery_date) as delivered_late,
         orders.updated_at,
         orders._ingested_at
