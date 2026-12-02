@@ -52,7 +52,7 @@ with all_entities_bad_data as (
         _ingested_at
     from {{ source('bronze', 'order_items') }}
     where try_to_timestamp(updated_at) is null
-    
+
     union all
 
     select
@@ -112,7 +112,7 @@ with all_entities_bad_data as (
 ),
 
 missing_order_for_order_item as (
-    select 
+    select
         'order_items' as entity,
         'missing_order' as reason,
         order_items.order_id,
@@ -121,13 +121,13 @@ missing_order_for_order_item as (
         null as bad_payment_value,
         order_items._source_file,
         order_items._ingested_at
-    from {{ source('bronze', 'order_items') }} order_items
+    from {{ source('bronze', 'order_items') }} as order_items
     left join {{ ref('stg_orders') }} as orders on order_items.order_id = orders.order_id
-    where nullif(trim(orders.order_id), '') is null
+    where nullif(trim(order_items.order_id), '') is not null and trim(orders.order_id) is null
 ),
 
 missing_order_for_payment as (
-    select 
+    select
         'payments' as entity,
         'missing_order' as reason,
         payments.order_id,
@@ -136,37 +136,35 @@ missing_order_for_payment as (
         payments.payment_value as bad_payment_value,
         payments._source_file,
         payments._ingested_at
-    from {{ source('bronze', 'payments') }} payments
+    from {{ source('bronze', 'payments') }} as payments
     left join {{ ref('stg_orders') }} as orders on payments.order_id = orders.order_id
-    where nullif(trim(orders.order_id), '') is null
+    where nullif(trim(payments.order_id), '') is not null and trim(orders.order_id) is null
 )
 
-select 
-    entity, 
-    reason, 
+select
+    entity,
+    reason,
     order_id,
-    _source_file, 
-    _ingested_at 
+    _source_file,
+    _ingested_at
 from all_entities_bad_data
 
 union all
 
-select 
-    entity, 
-    reason, 
+select
+    entity,
+    reason,
     order_id,
-    _source_file, 
-    _ingested_at 
+    _source_file,
+    _ingested_at
 from missing_order_for_order_item
 
 union all
 
-select 
-    entity, 
-    reason, 
+select
+    entity,
+    reason,
     order_id,
-    _source_file, 
-    _ingested_at 
+    _source_file,
+    _ingested_at
 from missing_order_for_payment
-
-
