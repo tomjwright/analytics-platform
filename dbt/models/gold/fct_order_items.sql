@@ -1,4 +1,9 @@
-{{ config(materialized='incremental', incremental_strategy='merge', on_schema_change='fail', unique_key='order_item_key') }}
+{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    on_schema_change='fail',
+    unique_key='order_item_key'
+) }}
 
 -- 1 row per item line of an Order.
 -- Steps:

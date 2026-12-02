@@ -1,4 +1,9 @@
-{{ config(materialized='incremental', incremental_strategy='merge', on_schema_change='fail', unique_key='order_key') }}
+{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    on_schema_change='fail',
+    unique_key='order_key'
+) }}
 
 -- Accumulating snapshot: 1 row per Order, updated in place as each milestone happens.
 -- Steps:

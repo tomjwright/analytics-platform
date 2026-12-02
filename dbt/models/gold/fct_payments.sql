@@ -1,4 +1,9 @@
-{{ config(materialized='incremental', incremental_strategy='merge', on_schema_change='fail', unique_key='payment_key') }}
+{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    on_schema_change='fail',
+    unique_key='payment_key'
+) }}
 
 -- 1 row per payment of an Order.
 -- Same steps as fct_order_items, from ref('stg_payments'),
