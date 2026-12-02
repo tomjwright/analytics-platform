@@ -16,7 +16,9 @@ with orders_data as (
         orders.order_delivered_carrier_date as shipped_at,
         orders.order_delivered_customer_date as delivered_at,
         orders.order_estimated_delivery_date as estimated_delivery_at,
-        cast(datediff(day, orders.order_purchase_timestamp, orders.order_delivered_customer_date) as int) as days_to_deliver,
+        cast(
+            datediff(day, orders.order_purchase_timestamp, orders.order_delivered_customer_date) as int
+        ) as days_to_deliver,
         delivered_at > estimated_delivery_at as delivered_late,
         orders.updated_at,
         orders._ingested_at
