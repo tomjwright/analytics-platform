@@ -92,6 +92,13 @@ def test_slim_ci_runs_on_every_pr_as_the_staging_principal():
     assert "analytics_platform.delivery.cicd build" in commands
 
 
+def test_slim_ci_creates_new_feeds_bronze_tables_before_building():
+    # A new feed's Bronze table only appears on deploy, after merge; dbt_ci needs it before.
+    commands = runs(job("pr.yml", "dbt_ci"))
+    create = commands.index("analytics_platform.delivery.cicd bronze-tables staging bronze")
+    assert create < commands.index("analytics_platform.delivery.cicd build")
+
+
 def test_slim_ci_skips_forks_which_get_no_secrets():
     assert "github.event.pull_request.head.repo.full_name" in job("pr.yml", "dbt_ci")["if"]
 

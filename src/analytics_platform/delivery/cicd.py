@@ -14,6 +14,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from analytics_platform.ingestion.bronze import FEEDS, bronze_table_ddl
 from analytics_platform.operations.rollback import is_prod_tag
 
 DBT_DIR = Path(__file__).resolve().parents[3] / "dbt"
@@ -51,6 +52,11 @@ def main(argv: list[str]) -> int:
         names = [row["name"] for row in json.load(sys.stdin)]
         for name in pr_schemas(names, int(rest[0])):
             print(name)
+        return 0
+    if command == "bronze-tables":
+        catalog, schema = rest
+        for feed in FEEDS.values():
+            print(bronze_table_ddl(feed, f"{catalog}.{schema}.{feed.name}"))
         return 0
     if command == "tag":
         sha, day = rest

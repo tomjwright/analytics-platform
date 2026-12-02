@@ -35,15 +35,27 @@ def schema_of(manifest_json, model):
     return manifest_json["nodes"][f"model.analytics_platform.{model}"]["schema"]
 
 
+FEEDS = ["customers", "order_items", "orders", "payments"]
+
+
 def test_tasks_run_bronze_then_record_then_dbt():
     tasks = tracer_job()
-    assert "depends_on" not in tasks["bronze_customers"]
-    assert tasks["record_gold_versions"]["depends_on"] == [{"task_key": "bronze_customers"}]
+    assert sorted(dep["task_key"] for dep in tasks["record_gold_versions"]["depends_on"]) == [
+        "bronze_customers",
+        "bronze_order_items",
+        "bronze_orders",
+        "bronze_payments",
+    ]
     assert tasks["dbt"]["depends_on"] == [{"task_key": "record_gold_versions"}]
 
 
-def test_bronze_is_told_where_the_pipelines_own_storage_is():
-    parameters = tracer_job()["bronze_customers"]["spark_python_task"]["parameters"]
+@pytest.mark.parametrize("feed", FEEDS)
+def test_each_feed_has_its_own_bronze_task_running_in_parallel(feed):
+    task = tracer_job()[f"bronze_{feed}"]
+    assert "depends_on" not in task
+    assert task["spark_python_task"]["python_file"] == "../../src/analytics_platform/ingestion/bronze.py"
+    parameters = task["spark_python_task"]["parameters"]
+    assert parameters[parameters.index("--feed") + 1] == feed
     assert parameters[parameters.index("--ops-schema") + 1] == "${resources.schemas.ops.name}"
 
 

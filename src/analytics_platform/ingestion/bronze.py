@@ -1,11 +1,12 @@
-"""Bronze ingest for Customer File Drops (ADR 0003).
+"""Bronze ingest for the source's File Drops (ADR 0003): Customers, Orders, Order Items and Payments.
 
-Loads every new CSV under the landing volume's `customers/` folder into one Bronze
-Delta table, using Auto Loader on Databricks and Spark's plain file stream in local
-tests. Bronze keeps every row exactly as it arrived (duplicates and malformed rows
-too) plus three ingest metadata columns; cleaning is Silver's job.
+Each feed has its own folder in the landing volume and its own Bronze Delta table. One job task
+per feed loads every new file in that folder, using Auto Loader on Databricks and Spark's plain
+file stream in local tests. Bronze keeps every row exactly as it arrived (duplicates and malformed
+rows too) plus three ingest metadata columns; cleaning is Silver's job.
 
-Usage (job task): python bronze.py --catalog dev --landing-schema landing --bronze-schema bronze
+Usage (job task):
+    python bronze.py --feed orders --catalog dev --landing-schema landing --bronze-schema bronze --ops-schema ops
 """
 
 import argparse
@@ -19,18 +20,57 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col, current_timestamp, regexp_extract, to_date
 from pyspark.sql.types import StringType, StructField, StructType
 
-# The File Drop's columns, all read as strings. Question for the interview log:
-# why should Bronze never cast types?
-CUSTOMER_SCHEMA = StructType(
-    [
-        StructField("customer_unique_id", StringType()),
-        StructField("zip_code_prefix", StringType()),
-        StructField("city", StringType()),
-        StructField("state", StringType()),
-        StructField("updated_at", StringType()),
-    ]
+
+def strings(*names: str) -> StructType:
+    return StructType([StructField(name, StringType()) for name in names])
+
+
+# Each File Drop's columns, all read as strings, even JSON numbers. Question for the interview
+# log: why should Bronze never cast types?
+CUSTOMER_SCHEMA = strings("customer_unique_id", "zip_code_prefix", "city", "state", "updated_at")
+ORDER_SCHEMA = strings(
+    "order_id",
+    "customer_unique_id",
+    "order_status",
+    "order_purchase_timestamp",
+    "order_approved_at",
+    "order_delivered_carrier_date",
+    "order_delivered_customer_date",
+    "order_estimated_delivery_date",
+    "updated_at",
+)
+ORDER_ITEM_SCHEMA = strings(
+    "order_id",
+    "order_item_id",
+    "product_id",
+    "seller_id",
+    "shipping_limit_date",
+    "price",
+    "freight_value",
+    "updated_at",
+)
+PAYMENT_SCHEMA = strings(
+    "order_id", "payment_sequential", "payment_type", "payment_installments", "payment_value", "updated_at"
 )
 METADATA_COLUMNS = ["_source_file", "_ingested_at", "_file_drop_date"]
+
+
+@dataclass(frozen=True)
+class Feed:
+    name: str  # its landing folder and its Bronze table, e.g. "orders"
+    file_format: str  # "csv" or "json"
+    schema: StructType  # the columns the source promises to send
+
+
+FEEDS = {
+    feed.name: feed
+    for feed in [
+        Feed("customers", "csv", CUSTOMER_SCHEMA),
+        Feed("orders", "json", ORDER_SCHEMA),
+        Feed("order_items", "json", ORDER_ITEM_SCHEMA),
+        Feed("payments", "json", PAYMENT_SCHEMA),
+    ]
+}
 
 
 @dataclass(frozen=True)
@@ -41,13 +81,13 @@ class BronzePaths:
     schema_location: str  # where Auto Loader records the schema it inferred
 
 
-def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_schema: str) -> BronzePaths:
-    """Where the customers stream reads, writes, and keeps its bookmarks."""
-    landing_volume = f"/Volumes/{catalog}/{landing_schema}/files/customers"
-    ops_volume = f"/Volumes/{catalog}/{ops_schema}/checkpoints/bronze_customers"
+def bronze_paths(catalog: str, landing_schema: str, bronze_schema: str, ops_schema: str, feed: str) -> BronzePaths:
+    """Where one feed's stream reads, writes, and keeps its bookmarks."""
+    landing_volume = f"/Volumes/{catalog}/{landing_schema}/files/{feed}"
+    ops_volume = f"/Volumes/{catalog}/{ops_schema}/checkpoints/bronze_{feed}"
     return BronzePaths(
         source=landing_volume,
-        table=f"{catalog}.{bronze_schema}.customers",
+        table=f"{catalog}.{bronze_schema}.{feed}",
         checkpoint=f"{ops_volume}/checkpoint",
         schema_location=f"{ops_volume}/schema",
     )
@@ -77,31 +117,24 @@ def copy_bookmarks(old: Path, new: Path) -> bool:
     return True
 
 
-def read_drops(spark: SparkSession, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
-    # TODO(ticket 04): return a streaming DataFrame over the CSVs under source.
-    # - Both paths: spark.readStream, with the CSV header option.
-    # - auto_loader=True: format "cloudFiles", plus cloudFiles.format and cloudFiles.schemaLocation.
-    #   Auto Loader reads CSV columns as strings unless you ask it to infer types.
-    # - auto_loader=False (local tests): format "csv" with .schema(CUSTOMER_SCHEMA), because a
-    #   plain file stream can't infer a schema.
+def read_drops(spark: SparkSession, feed: Feed, source: str, schema_location: str, auto_loader: bool) -> DataFrame:
 
     if auto_loader:
         return (
             spark.readStream.format("cloudFiles")
-            .option("cloudFiles.format", "csv")
+            .option("cloudFiles.format", feed.file_format)
             .option("cloudFiles.schemaLocation", schema_location)
             .option("cloudFiles.schemaEvolutionMode", "rescue")
+            # Don't turn the ingest_date=... folder into a column: it isn't in the Bronze table (_file_drop_date is).
+            .option("cloudFiles.partitionColumns", "")
             .option("header", "true")
             .load(source)
         )
     else:
-        return spark.readStream.format("csv").option("header", "true").schema(CUSTOMER_SCHEMA).load(source)
+        return spark.readStream.format(feed.file_format).option("header", "true").schema(feed.schema).load(source)
 
 
 def with_ingest_metadata(df: DataFrame) -> DataFrame:
-    # TODO(ticket 04): add the METADATA_COLUMNS.
-    # - Every file-based DataFrame has a hidden `_metadata` struct; `_metadata.file_path` is the file's path.
-    # - _ingested_at: when this load ran. _file_drop_date: the date in `ingest_date=YYYY-MM-DD`, as a date.
 
     return (
         df.withColumn("_ingested_at", current_timestamp())
@@ -113,13 +146,25 @@ def with_ingest_metadata(df: DataFrame) -> DataFrame:
     )
 
 
-def ingest(spark: SparkSession, paths: BronzePaths, auto_loader: bool = True) -> None:
-    # TODO(ticket 04): stream read_drops -> with_ingest_metadata into paths.table, then wait for it.
-    # - writeStream with a checkpointLocation, partitioned by _file_drop_date.
-    # - trigger(availableNow=True): load every file not yet in the checkpoint, then stop.
-    # - .toTable(...) starts the query; .awaitTermination() blocks until it finishes.
+def bronze_table_ddl(feed: Feed, table: str) -> str:
+    """The feed's empty Bronze table, unless it exists. ingest and dbt_ci both run it, so dbt finds it early (#47)."""
+    columns = [f"{field.name} STRING" for field in feed.schema.fields]
+    columns += [
+        "_rescued_data STRING",
+        "_source_file STRING NOT NULL",
+        "_ingested_at TIMESTAMP",
+        "_file_drop_date DATE",
+    ]
+    return f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(columns)}) PARTITIONED BY (_file_drop_date)"
 
-    drops = read_drops(spark, paths.source, paths.schema_location, auto_loader)
+
+def ingest(spark: SparkSession, feed: Feed, paths: BronzePaths, auto_loader: bool = True) -> None:
+
+    spark.sql(bronze_table_ddl(feed, paths.table))
+    if not Path(paths.source).exists():
+        return
+
+    drops = read_drops(spark, feed, paths.source, paths.schema_location, auto_loader)
     drops_with_metadata = with_ingest_metadata(drops)
 
     query = (
@@ -138,14 +183,16 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--landing-schema", required=True)
     parser.add_argument("--bronze-schema", required=True)
     parser.add_argument("--ops-schema", required=True)
+    parser.add_argument("--feed", required=True, choices=list(FEEDS.keys()))
     args = parser.parse_args(argv)
 
-    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema)
+    paths = bronze_paths(args.catalog, args.landing_schema, args.bronze_schema, args.ops_schema, args.feed)
     old_volume = Path(f"/Volumes/{args.catalog}/{args.landing_schema}/files")
-    copy_bookmarks(old_volume / "_checkpoints" / "bronze_customers", Path(paths.checkpoint))
-    copy_bookmarks(old_volume / "_schemas" / "bronze_customers", Path(paths.schema_location))
+
+    copy_bookmarks(old_volume / "_checkpoints" / f"bronze_{args.feed}", Path(paths.checkpoint))
+    copy_bookmarks(old_volume / "_schemas" / f"bronze_{args.feed}", Path(paths.schema_location))
     spark = SparkSession.builder.getOrCreate()
-    ingest(spark, paths)
+    ingest(spark, FEEDS[args.feed], paths)
     log = {"event": "bronze_ingest", "table": paths.table, "rows": spark.table(paths.table).count()}
     print(json.dumps(log))
     return 0

@@ -183,6 +183,8 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 
 **Impact:** "Measured: when Silver simply dropped bad rows, 2 of 326 Customers (0.6%) disappeared from Gold with no trace except a count difference (E3). Quarantine turns that into a visible, alertable metric. Pending: quarantine rate per run, and rows released after a rule fix."
 
+**Orders quarantine:** "`order_quarantine` has 1 row per rule broken (`missing_order_id`, `bad_updated_at`, `bad_price`, `bad_payment_value`, `missing_order`), so each reason can be counted and alerted on separately. It's rebuilt every run, not merged, so an Item whose Order lands late leaves the quarantine on its own. Orphans are flagged but kept in Silver; rows with unparseable keys or values are dropped from Silver and listed here."
+
 **How I'd do it differently:**
 - **Fail the whole file:** right for financial data, where a partial load is worse than a late one.
 - **Keep bad rows in Silver with a quality flag:** simpler, but every consumer has to remember to filter them.
@@ -199,6 +201,8 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 **Impact:** "5 duplicate rows in 331 collapsed to one row per Customer (E2, E4), with zero key violations. Over 30 daily snapshots, 16,248 Bronze rows became 1,326 versions: 92% of what arrives is resends, duplicates or malformed rows, and 3 Customers really did move back to an earlier city (E21)."
 
 **How I'd do it differently:** "Dedupe at ingestion with `dropDuplicates` plus a watermark in a stream. That's cheaper downstream, but it destroys the raw record. Or dedupe on a content hash, which is good when sources resend identical rows with new timestamps."
+
+**Orders:** "Orders, Items and Payments use the same total order, but `updated_at` comes first. A late file can carry an *older* status with a *newer* ingest time; ordering by ingest time first let a late `shipped` overwrite `delivered`. A unit test feeding exactly that case failed until `updated_at desc` led the sort. On incremental runs, the model also reads Silver's current row for each affected key, so the comparison is against what's already stored, not just today's Bronze."
 
 **At scale:** "The window function shuffles every row by key. On billions of rows I'd only dedupe the incremental slice, then `merge`, and check the Spark UI for skew: one key with millions of versions lands on one task."
 

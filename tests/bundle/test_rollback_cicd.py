@@ -95,7 +95,12 @@ def test_rollback_restores_gold_only_when_given_a_run_id():
 def test_gold_versions_are_recorded_after_bronze_and_before_dbt():
     tracer = bundle_job("customer_tracer")
     record = task(tracer, "record_gold_versions")
-    assert record["depends_on"] == [{"task_key": "bronze_customers"}]
+    assert sorted(dep["task_key"] for dep in record["depends_on"]) == [
+        "bronze_customers",
+        "bronze_order_items",
+        "bronze_orders",
+        "bronze_payments",
+    ]
     assert task(tracer, "dbt")["depends_on"] == [{"task_key": "record_gold_versions"}]
     params = record["spark_python_task"]["parameters"]
     assert record["spark_python_task"]["python_file"] == "../../src/analytics_platform/operations/gold_versions.py"
