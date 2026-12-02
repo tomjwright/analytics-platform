@@ -250,7 +250,7 @@ Neither side reads the other's state. The pipeline starts on a file-arrival trig
 ### How do you handle late-arriving data?
 
 **Answer:** "The incremental facts re-read a row for 3 separate reasons, joined by `or`:
-1. **New or changed in Silver:** `_ingested_at` is at or after the newest one already in Gold, minus a 3-day overlap. The mark comes from Gold itself (`max(_ingested_at)` from `{{ this }}`), not from today, so a pipeline stopped for 10 days catches up on all 10.
+1. **New or changed in Silver:** the row's own `_ingested_at`, or its Order's, is at or after the newest one already in Gold, minus a 3-day overlap. Checking the Order too catches a corrected purchase date: an old Item must move to the new date and Customer version, even though the Item itself never changed. The mark comes from Gold itself (`max(_ingested_at)` from `{{ this }}`), not from today, so a pipeline stopped for 10 days catches up on all 10.
 2. **Still waiting for its Customer:** any fact row with a null `customer_key`, with no age limit. Once the Customer lands, the key fills in and the row leaves the list.
 3. **Its Customer's history changed:** a Customer version that arrived since the mark. That covers a move effective 01-03 whose file arrives 01-10: the Orders from 01-03 already have the old key, which isn't null, so rule 2 would never touch them.
 
@@ -263,6 +263,8 @@ The merge only updates a row when its `row_hash`, a hash of its business columns
 **Follow-ups:**
 - *"Why `coalesce(max(...), '1900-01-01')`?"* "`max()` over an empty table is null, and `>= null` is never true. Without a floor, a Gold table created empty, before any Orders arrived, would never load anything, and nothing would fail."
 - *"Why 3 days?"* "It's an overlap for failed or overlapping runs, not a lateness limit. I'd agree it with the source owner and make it 1 named setting."
+- *"What if the source corrects a Customer change rather than making a new one?"* "If a correction arrives with its edit time, it looks exactly like a genuine move back, so SCD2 keeps the wrong version. Telling them apart needs CDC metadata from the source, a `corrects_change_id`. Then Silver dates the correction at the change it replaces, so that version keeps its key and gets the corrected address, and the facts need no change. That's the bitemporal distinction between when something was true and when we were told. Planned in #56, in dbt rather than Lakeflow `AUTO CDC`, so all the transformations stay in one tested place."
+- *"Why compare dates for `delivered_late`?"* "Olist stores the estimate at midnight. Comparing timestamps flagged every delivery on the estimated day as late; a unit test now pins 15:00 on that day as on time."
 - *"Why hash diffs?"* "Write volume follows real change, not the size of the re-read window. At TB scale, that means far fewer rewritten files and a smaller time-travel history."
 
 ### How do you generate surrogate keys?
