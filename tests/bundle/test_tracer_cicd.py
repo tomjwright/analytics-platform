@@ -47,9 +47,7 @@ def bundle_resources():
 # dbt
 
 
-@pytest.mark.parametrize(
-    ("model", "layer"), [("stg_customer_versions", "silver"), ("stg_customers", "silver"), ("dim_customer", "gold")]
-)
+@pytest.mark.parametrize(("model", "layer"), [("stg_customer_versions", "silver"), ("dim_customer", "gold")])
 def test_ci_builds_in_this_prs_schemas_in_staging(model, layer):
     node = ci_manifest()["nodes"][f"model.analytics_platform.{model}"]
     assert (node["database"], node["schema"]) == ("staging", f"ci_pr_7_{layer}")

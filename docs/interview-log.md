@@ -91,7 +91,7 @@ Environments are Unity Catalog catalogs `dev`, `staging` and `prod`. Developers 
 ### Why dbt for Silver and Gold, rather than PySpark?
 
 **Answer:** "I split by what each tool is best at. PySpark owns ingestion, because file discovery, streaming checkpoints and schema rescue are Spark APIs with no SQL equivalent. dbt owns transformations, for five reasons:
-1. **Dependencies are declared, not coded.** `ref('stg_customers')` builds the DAG, so models run in the right order and lineage comes for free.
+1. **Dependencies are declared, not coded.** `ref('stg_customer_versions')` builds the DAG, so models run in the right order and lineage comes for free.
 2. **Testing is built in.** Unit tests on fixed rows prove the tricky logic, like the dedupe tie-break, and data tests (`unique`, `not_null`, `relationships`) run on every build.
 3. **Environments in one place.** One `generate_schema_name` macro routes every model to `dbt_<user>_silver` in dev and `silver` in prod. In PySpark I'd thread environment names through every job.
 4. **Slim CI.** `dbt build --select state:modified+ --defer` builds only the models a PR changed and their children, against prod's manifest.

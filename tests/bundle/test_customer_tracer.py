@@ -83,9 +83,7 @@ def test_dbt_task_builds_the_project_for_the_deployed_target():
     assert "--target ${bundle.target}" in build[0]
 
 
-@pytest.mark.parametrize(
-    ("model", "layer"), [("stg_customer_versions", "silver"), ("stg_customers", "silver"), ("dim_customer", "gold")]
-)
+@pytest.mark.parametrize(("model", "layer"), [("stg_customer_versions", "silver"), ("dim_customer", "gold")])
 def test_dev_builds_in_your_own_schemas(model, layer):
     assert schema_of(manifest("dev"), model) == f"dbt_tom_{layer}"
 
@@ -93,7 +91,7 @@ def test_dev_builds_in_your_own_schemas(model, layer):
 @pytest.mark.parametrize("target", ["staging", "prod"])
 def test_staging_and_prod_build_in_the_shared_layer_schemas(target):
     built = manifest(target)
-    assert schema_of(built, "stg_customers") == "silver"
+    assert schema_of(built, "stg_customer_versions") == "silver"
     assert schema_of(built, "dim_customer") == "gold"
 
 
@@ -107,5 +105,3 @@ def test_dim_customer_is_built_from_every_customer_version_with_the_key_macro():
     dim = nodes["model.analytics_platform.dim_customer"]["depends_on"]
     assert dim["nodes"] == ["model.analytics_platform.stg_customer_versions"]
     assert "macro.analytics_platform.surrogate_key" in dim["macros"]
-    latest = nodes["model.analytics_platform.stg_customers"]["depends_on"]["nodes"]
-    assert latest == ["model.analytics_platform.stg_customer_versions"]
