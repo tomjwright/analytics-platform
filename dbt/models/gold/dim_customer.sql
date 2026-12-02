@@ -6,7 +6,8 @@ with history as (
         city,
         state,
         updated_at as valid_from,
-        lead(updated_at) over (partition by customer_unique_id order by updated_at asc) as valid_to
+        lead(updated_at) over (partition by customer_unique_id order by updated_at asc) as valid_to,
+        _ingested_at
     from {{ ref('stg_customer_versions') }}
 )
 
@@ -18,5 +19,6 @@ select
     state,
     valid_from,
     valid_to,
-    valid_to is null as is_current
+    valid_to is null as is_current,
+    _ingested_at
 from history
