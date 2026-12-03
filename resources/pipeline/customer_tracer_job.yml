@@ -1,5 +1,3 @@
-# Ticket 04's tracer slice: File Drop -> Bronze -> stg_customer_versions -> dim_customer.
-# Ticket 42: it starts when the source's file lands, and only ingests. Storage is in storage.yml.
 resources:
   jobs:
     customer_tracer:
@@ -70,12 +68,44 @@ resources:
               - ${resources.schemas.ops.name}
               - --feed
               - payments
+        - task_key: bronze_products
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/analytics_platform/ingestion/bronze.py
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --landing-schema
+              - ${resources.schemas.landing.name}
+              - --bronze-schema
+              - ${resources.schemas.bronze.name}
+              - --ops-schema
+              - ${resources.schemas.ops.name}
+              - --feed
+              - products    
+        - task_key: bronze_sellers
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/analytics_platform/ingestion/bronze.py
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --landing-schema
+              - ${resources.schemas.landing.name}
+              - --bronze-schema
+              - ${resources.schemas.bronze.name}
+              - --ops-schema
+              - ${resources.schemas.ops.name}
+              - --feed
+              - sellers  
         - task_key: record_gold_versions
           depends_on:
             - task_key: bronze_payments
             - task_key: bronze_orders
             - task_key: bronze_order_items
             - task_key: bronze_customers
+            - task_key: bronze_products
+            - task_key: bronze_sellers
           environment_key: python_env
           spark_python_task:
             python_file: ../../src/analytics_platform/operations/gold_versions.py
