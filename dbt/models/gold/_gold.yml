@@ -35,6 +35,41 @@ models:
         data_type: timestamp
         data_tests: [not_null]
 
+  - name: dim_date
+    description: >
+      Calendar dimension, 1 row per day from var dim_date_start to dim_date_end. Weeks are ISO:
+      they start on Monday, day_of_week runs 1 (Monday) to 7 (Sunday).
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: date_day
+        data_type: date
+        data_tests: [unique, not_null]
+      - name: calendar_year
+        data_type: int
+      - name: calendar_quarter
+        data_type: int
+      - name: calendar_month
+        data_type: int
+      - name: month_name
+        data_type: string
+      - name: calendar_year_month
+        data_type: string
+      - name: day_of_month
+        data_type: int
+      - name: day_of_week
+        data_type: int
+      - name: day_name
+        data_type: string
+      - name: iso_week
+        data_type: int
+      - name: is_weekend
+        data_type: boolean
+      - name: first_day_of_month
+        data_type: date
+      - name: first_day_of_week
+        data_type: date
+
 unit_tests:
   - name: dim_customer_gives_a_moved_customer_two_chained_versions
     model: dim_customer
@@ -49,3 +84,15 @@ unit_tests:
         - {customer_unique_id: u1, city: sao paulo, valid_from: "2017-01-01", valid_to: "2017-01-05", is_current: false, _ingested_at: "2017-01-01 06:00:00"}
         - {customer_unique_id: u1, city: campinas, valid_from: "2017-01-05", valid_to: null, is_current: true, _ingested_at: "2017-01-05 06:00:00"}
         - {customer_unique_id: u2, city: salvador, valid_from: "2017-01-02", valid_to: null, is_current: true, _ingested_at: "2017-01-02 06:00:00"}
+
+  - name: dim_date_has_1_row_per_day_with_iso_weeks
+    description: 2016-12-31 to 2017-01-02 crosses a year and a week boundary; 2017-01-01 is a Sunday in ISO week 52 of 2016.
+    model: dim_date
+    overrides:
+      vars: {dim_date_start: "2016-12-31", dim_date_end: "2017-01-02"}
+    given: []
+    expect:
+      rows:
+        - {date_day: "2016-12-31", calendar_year: 2016, calendar_quarter: 4, calendar_month: 12, month_name: December, calendar_year_month: "2016-12", day_of_month: 31, day_of_week: 6, day_name: Saturday, iso_week: 52, is_weekend: true, first_day_of_month: "2016-12-01", first_day_of_week: "2016-12-26"}
+        - {date_day: "2017-01-01", calendar_year: 2017, calendar_quarter: 1, calendar_month: 1, month_name: January, calendar_year_month: "2017-01", day_of_month: 1, day_of_week: 7, day_name: Sunday, iso_week: 52, is_weekend: true, first_day_of_month: "2017-01-01", first_day_of_week: "2016-12-26"}
+        - {date_day: "2017-01-02", calendar_year: 2017, calendar_quarter: 1, calendar_month: 1, month_name: January, calendar_year_month: "2017-01", day_of_month: 2, day_of_week: 1, day_name: Monday, iso_week: 1, is_weekend: false, first_day_of_month: "2017-01-01", first_day_of_week: "2017-01-02"}
