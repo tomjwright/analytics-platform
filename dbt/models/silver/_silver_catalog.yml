@@ -75,15 +75,27 @@ models:
       number), bad_zip (a Seller ZIP prefix that isn't 1 to 5 digits).
     columns:
       - name: entity
+        description: Which Bronze feed the row came from.
+        data_type: string
         data_tests:
           - accepted_values:
               arguments:
                 values: [products, sellers]
       - name: reason
+        description: What's wrong. A row with 2 problems appears twice, once per reason.
+        data_type: string
         data_tests:
           - accepted_values:
               arguments:
                 values: [missing_id, bad_updated_at, bad_number, bad_zip]
+      - name: entity_id
+        description: The trimmed product_id or seller_id. Null when the reason is missing_id.
+        data_type: string
+      - name: _source_file
+        description: The Bronze file the refused row came from, so you can find it.
+        data_type: string
+      - name: _ingested_at
+        data_type: timestamp
 
 unit_tests:
   - name: stg_products_casts_and_renames_the_columns
