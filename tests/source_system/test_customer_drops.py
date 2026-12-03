@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 
 from source_system.customer_drops import (
+    DATE_SHIFT,
     FAULTS,
+    FIRST_BUSINESS_DATE,
+    LAUNCH_DATE,
     ChaosRates,
     Customer,
     SourceState,
@@ -21,7 +24,9 @@ from source_system.customer_drops import (
     load_state,
     main,
     malform,
+    olist_orders,
     save_state,
+    shift_timestamp,
     write_drop,
 )
 
@@ -67,7 +72,47 @@ def test_a_customer_is_one_unique_id_at_their_first_order(customers):
     assert [c.unique_id for c in customers] == ["alice", "bob", "carla"]
     alice = customers[0]
     assert (alice.city, alice.updated_at) == ("sao paulo", DAY_1)
-    assert customers[2].city == "salvador", "on a same-day tie the first row in the file wins"
+    assert customers[2].city == "recife", "on a same-day tie the earlier purchase wins"
+
+
+def orders_of(olist, repeat_rate=0.0):
+    return olist_orders(
+        olist / "olist_customers_dataset.csv", olist / "olist_orders_dataset.csv", DATE_SHIFT, repeat_rate
+    )
+
+
+def test_every_date_moves_by_whole_weeks_so_weekdays_stay_true(olist):
+    assert DATE_SHIFT.days % 7 == 0
+    (o1,) = [order for order in orders_of(olist) if order["order_id"] == "o1"]
+    assert o1["order_purchase_timestamp"] == "2026-11-29 10:56:33"
+    assert date(2026, 11, 29).weekday() == date(2017, 1, 1).weekday()
+
+
+def test_a_blank_date_stays_blank():
+    assert shift_timestamp("", DATE_SHIFT) == ""
+
+
+def test_orders_come_in_purchase_order_each_with_its_own_buyer(olist):
+    buyers = [(order["order_id"], order["customer_unique_id"]) for order in orders_of(olist)]
+    assert buyers == [("o5", "carla"), ("o1", "alice"), ("o4", "carla"), ("o2", "bob"), ("o3", "alice")]
+
+
+def test_a_repeat_order_goes_to_someone_who_has_already_bought(olist):
+    assert {order["customer_unique_id"] for order in orders_of(olist, repeat_rate=1.0)} == {"carla"}
+
+
+def test_a_customer_keeps_the_address_of_their_own_first_order(olist):
+    files = (olist / "olist_customers_dataset.csv", olist / "olist_orders_dataset.csv")
+    (carla,) = load_customers(*files, DATE_SHIFT, repeat_rate=1.0)
+    assert (carla.unique_id, carla.city, carla.updated_at) == ("carla", "recife", date(2026, 11, 29))
+
+
+def test_repeats_are_the_same_on_every_run(olist):
+    assert orders_of(olist, repeat_rate=0.5) == orders_of(olist, repeat_rate=0.5)
+
+
+def test_each_run_exports_up_to_yesterday():
+    assert business_date(LAUNCH_DATE, LAUNCH_DATE, FIRST_BUSINESS_DATE) == LAUNCH_DATE - timedelta(days=1)
 
 
 def test_a_customer_appears_from_the_day_of_their_first_order(customers):
@@ -228,7 +273,7 @@ CHAOS = ["--duplicate-rate", "0.3", "--malformed-rate", "0.3", "--address-change
 
 def run_source(olist, root, run_date, *extra):
     """One scheduled run of the source system, with its landing zone and state under root."""
-    args = ["--run-date", run_date.isoformat(), "--launch-date", LAUNCH.isoformat(), "--start", DAY_1.isoformat()]
+    args = ["--run-date", run_date.isoformat(), "--launch-date", LAUNCH.isoformat()]
     args += ["--out", str(root / "landing"), "--state", str(root / "source" / "state.json"), "--cache", str(olist)]
     return main([*args, *extra])
 
@@ -293,8 +338,9 @@ def test_a_days_export_depends_only_on_the_state_and_the_date(customers):
 def test_the_launch_run_exports_the_first_business_day_and_logs_it(olist, tmp_path, capsys):
     assert run_source(olist, tmp_path, LAUNCH) == 0
     logs = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert [(log["event"], log["ingest_date"]) for log in logs] == [("customer_drop", "2017-01-01")]
-    assert list(exported(tmp_path)) == ["customers_2017-01-01.csv"]
+    assert [(log["event"], log["ingest_date"]) for log in logs] == [("customer_drop", "2026-11-30")]
+    assert list(exported(tmp_path)) == ["customers_2026-11-30.csv"]
+    assert "2026-11-29" in exported(tmp_path)["customers_2026-11-30.csv"].decode(), "re-dated to the present"
 
 
 def test_rerunning_the_same_day_exports_nothing(olist, tmp_path, capsys):
@@ -312,7 +358,7 @@ def test_skipped_days_are_caught_up_by_the_next_run(olist, tmp_path, capsys):
     capsys.readouterr()
     run_source(olist, tmp_path, LAUNCH + timedelta(days=3))
     logs = [json.loads(line)["ingest_date"] for line in capsys.readouterr().out.splitlines()]
-    assert logs == ["2017-01-02", "2017-01-03", "2017-01-04"]
+    assert logs == ["2026-12-01", "2026-12-02", "2026-12-03"]
 
 
 def test_daily_runs_and_one_catch_up_run_export_the_same_bytes(olist, tmp_path):
@@ -334,7 +380,7 @@ def test_the_source_never_re_exports_a_day_its_watermark_has_passed(olist, tmp_p
 
 def test_the_source_keeps_its_state_outside_the_landing_zone(olist, tmp_path):
     run_source(olist, tmp_path, LAUNCH)
-    assert load_state(tmp_path / "source" / "state.json").last_exported == DAY_1
+    assert load_state(tmp_path / "source" / "state.json").last_exported == FIRST_BUSINESS_DATE
     assert [p.name for p in (tmp_path / "landing").iterdir()] == ["customers"]
 
 

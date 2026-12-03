@@ -2,8 +2,10 @@
 
 Like a real source, it keeps its own state (every Customer it knows, and the last day it
 exported) and exports one full CSV snapshot per business day, on its own schedule. A
-Customer appears from the day of their first Olist Order. Duplicates, malformed rows and
-address changes are injected at seeded rates, with a separate seed for each day.
+Customer appears from the day of their first Order. Olist's dates are moved forward to the
+present, and some Orders go to Customers who have already bought, so Customers come back.
+Duplicates, malformed rows and address changes are injected at seeded rates, with a separate
+seed for each day.
 
 Usage: python -m source_system.customer_drops --run-date 2026-12-03 --out data/landing --state data/source/state.json
 """
@@ -16,7 +18,8 @@ import sys
 import urllib.request
 import uuid
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from operator import itemgetter
 from pathlib import Path
 
 # Pinned to a commit, so the source data can never change under a seed.
@@ -24,9 +27,14 @@ OLIST_COMMIT = "d9e49802f3e92d09ee94ab9ccc5e457f207a8959"
 OLIST_URL = f"https://raw.githubusercontent.com/olist/work-at-olist-data/{OLIST_COMMIT}/datasets"
 COLUMNS = ["customer_unique_id", "zip_code_prefix", "city", "state", "updated_at"]
 FAULTS = ["missing_id", "bad_zip", "bad_date"]
-# The real day the source went live, and the Olist day it exported first.
+# Olist runs from 2016-09 to 2018-10. Every date moves 517 weeks forward, so the replay reaches
+# the present and every date keeps its weekday.
+DATE_SHIFT = timedelta(weeks=517)
+# The chance that an Order goes to a Customer who has already bought: about 1 Customer in 4 comes back.
+REPEAT_RATE = 0.3
+# The real day the source went live, and the day it exported first: each run exports up to yesterday.
 LAUNCH_DATE = date(2026, 12, 1)
-FIRST_BUSINESS_DATE = date(2017, 1, 1)
+FIRST_BUSINESS_DATE = LAUNCH_DATE - timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -67,24 +75,59 @@ def read_csv(path: Path) -> list[dict[str, str]]:
     return list(csv.DictReader(path.read_text(encoding="utf-8").splitlines()))
 
 
-def load_customers(customers_csv: Path, orders_csv: Path) -> list[Customer]:
-    """One Customer per customer_unique_id, as at the day of their first Order."""
-    order_day: dict[str, date] = {}
-    for row in read_csv(orders_csv):
-        order_day[row["customer_id"]] = date.fromisoformat(row["order_purchase_timestamp"][:10])
+def shift_timestamp(value: str, shift: timedelta) -> str:
+    """An Olist date or timestamp moved by shift, in the same format. Blank stays blank."""
+    if not value:
+        return value
+    return (datetime.fromisoformat(value) + shift).isoformat(sep=" ")
 
+
+def olist_orders(
+    customers_csv: Path, orders_csv: Path, shift: timedelta = timedelta(0), repeat_rate: float = 0.0
+) -> list[dict[str, str]]:
+    """Olist's Orders in purchase order, with every date moved by shift and the buyer's customer_unique_id.
+
+    With repeat_rate, that share of Orders goes to someone who has already bought instead, picked
+    from all earlier Orders: the more someone has bought, the likelier they buy again. A buyer's
+    first Order is always one of their own, so customer_id still points at their own address.
+    """
+    unique_id = {row["customer_id"]: row["customer_unique_id"] for row in read_csv(customers_csv)}
+    # A fixed seed, not the chaos seed: every feed must agree on who bought what.
+    rng = random.Random("repeat-customers")  # noqa: S311  # repeatable test data, not security
+    buyers: list[str] = []
+    orders = []
+    for order in sorted(read_csv(orders_csv), key=itemgetter("order_purchase_timestamp", "order_id")):
+        buyer = unique_id[order["customer_id"]]
+        if buyers and rng.random() < repeat_rate:
+            buyer = rng.choice(buyers)
+        buyers.append(buyer)
+        shifted = {}
+        for column, value in order.items():
+            if column.endswith(("_timestamp", "_at", "_date")):
+                value = shift_timestamp(value, shift)
+            shifted[column] = value
+        orders.append({**shifted, "customer_unique_id": buyer})
+    return orders
+
+
+def load_customers(
+    customers_csv: Path, orders_csv: Path, shift: timedelta = timedelta(0), repeat_rate: float = 0.0
+) -> list[Customer]:
+    """One Customer per buyer, at the address and on the day of their first Order."""
+    address = {row["customer_id"]: row for row in read_csv(customers_csv)}
     first: dict[str, Customer] = {}
-    for row in read_csv(customers_csv):
-        customer = Customer(
-            unique_id=row["customer_unique_id"],
+    for order in olist_orders(customers_csv, orders_csv, shift, repeat_rate):
+        buyer = order["customer_unique_id"]
+        if buyer in first:
+            continue
+        row = address[order["customer_id"]]
+        first[buyer] = Customer(
+            unique_id=buyer,
             zip_code_prefix=row["customer_zip_code_prefix"],
             city=row["customer_city"],
             state=row["customer_state"],
-            updated_at=order_day[row["customer_id"]],
+            updated_at=date.fromisoformat(order["order_purchase_timestamp"][:10]),
         )
-        earlier = first.get(customer.unique_id)
-        if earlier is None or customer.updated_at < earlier.updated_at:
-            first[customer.unique_id] = customer
     return sorted(first.values(), key=lambda c: c.unique_id)
 
 
@@ -168,7 +211,7 @@ def generate(
 
 
 def business_date(run_date: date, launch_date: date, start: date) -> date:
-    """The Olist day a run exports up to: launch_date is start, and each real day after it is one Olist day later."""
+    """The last day a run exports: start on launch_date, and 1 day later for each real day after it."""
     if run_date < launch_date:
         raise ValueError("Run date is before launch date")
     return start + (run_date - launch_date)
@@ -246,6 +289,8 @@ def main(argv: list[str]) -> int:
     customers = load_customers(
         download("olist_customers_dataset.csv", args.cache),
         download("olist_orders_dataset.csv", args.cache),
+        DATE_SHIFT,
+        REPEAT_RATE,
     )
     rates = ChaosRates(args.duplicate_rate, args.malformed_rate, args.address_change_rate)
     state = load_state(args.state)

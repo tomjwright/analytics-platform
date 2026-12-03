@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from source_system.customer_drops import DATE_SHIFT, load_customers
 from source_system.order_drops import (
     ENTITIES,
     FAULTS,
@@ -72,6 +73,16 @@ def olist(tmp_path):
 def events(olist):
     files = [olist / f"olist_{name}_dataset.csv" for name in ("customers", "orders", "order_items", "order_payments")]
     return load_events(*files)
+
+
+def test_every_feed_agrees_on_the_re_dated_orders_and_their_buyers(olist):
+    files = [olist / f"olist_{name}_dataset.csv" for name in ("customers", "orders", "order_items", "order_payments")]
+    events = load_events(*files, DATE_SHIFT, repeat_rate=1.0)
+    (bob,) = load_customers(files[0], files[1], DATE_SHIFT, repeat_rate=1.0)
+    assert {row["customer_unique_id"] for row in all_orders(events)} == {bob.unique_id}
+    items = [row for feed in events.values() for row in feed["order_items"]]
+    (o2_item,) = [row for row in items if row["order_id"] == "o2"]
+    assert (o2_item["updated_at"], o2_item["shipping_limit_date"]) == ("2026-11-27 08:00:00", "2026-12-01 08:00:00")
 
 
 def all_orders(events):
@@ -300,7 +311,7 @@ def test_the_launch_run_exports_the_first_business_day_and_logs_it(olist, tmp_pa
     assert run_source(olist, tmp_path, LAUNCH) == 0
     (log,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert log["event"] == "order_drop"
-    assert log["ingest_date"] == "2017-01-01"
+    assert log["ingest_date"] == "2026-11-30"
     assert set(log["rows"]) == set(ENTITIES)
     assert len(exported(tmp_path)) == 3
 

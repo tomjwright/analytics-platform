@@ -20,12 +20,16 @@ from pathlib import Path
 from typing import Any
 
 from source_system.customer_drops import (
+    DATE_SHIFT,
     FIRST_BUSINESS_DATE,
     LAUNCH_DATE,
+    REPEAT_RATE,
     business_date,
     days_to_export,
     download,
+    olist_orders,
     read_csv,
+    shift_timestamp,
 )
 
 ENTITIES = ["orders", "order_items", "payments"]
@@ -36,8 +40,8 @@ FAULTS = {
 }
 NUMBER_COLUMN = {"order_items": "price", "payments": "payment_value"}
 # Known schema changes, for the schema drift ticket to catch.
-ORDER_CHANNEL_FROM = date(2017, 2, 1)  # Orders gain an order_channel column.
-PAYMENT_AMOUNT_FROM = date(2017, 3, 1)  # Payments rename payment_value to payment_amount.
+ORDER_CHANNEL_FROM = date(2017, 2, 1) + DATE_SHIFT  # Orders gain an order_channel column.
+PAYMENT_AMOUNT_FROM = date(2017, 3, 1) + DATE_SHIFT  # Payments rename payment_value to payment_amount.
 # Late rows arrive 1 to 6 days late: some inside Silver's 3-day lookback, some outside it.
 MAX_DELAY_DAYS = 6
 MILESTONES = [
@@ -109,14 +113,20 @@ def order_events(order: dict[str, str], customer_unique_id: str) -> list[Row]:
     return events
 
 
-def load_events(customers_csv: Path, orders_csv: Path, items_csv: Path, payments_csv: Path) -> dict[date, Feed]:
+def load_events(
+    customers_csv: Path,
+    orders_csv: Path,
+    items_csv: Path,
+    payments_csv: Path,
+    shift: timedelta = timedelta(0),
+    repeat_rate: float = 0.0,
+) -> dict[date, Feed]:
     """Every clean row the source will ever export, by the business day it happens."""
-    unique_id = {row["customer_id"]: row["customer_unique_id"] for row in read_csv(customers_csv)}
     events: dict[date, Feed] = {}
     purchased_at = {}
-    for order in read_csv(orders_csv):
+    for order in olist_orders(customers_csv, orders_csv, shift, repeat_rate):
         purchased_at[order["order_id"]] = order["order_purchase_timestamp"]
-        for row in order_events(order, unique_id[order["customer_id"]]):
+        for row in order_events(order, order["customer_unique_id"]):
             events.setdefault(day_of(row["updated_at"]), empty_feed())["orders"].append(row)
     for item in read_csv(items_csv):
         at = purchased_at[item["order_id"]]
@@ -125,7 +135,7 @@ def load_events(customers_csv: Path, orders_csv: Path, items_csv: Path, payments
             "order_item_id": int(item["order_item_id"]),
             "product_id": item["product_id"],
             "seller_id": item["seller_id"],
-            "shipping_limit_date": item["shipping_limit_date"],
+            "shipping_limit_date": shift_timestamp(item["shipping_limit_date"], shift),
             "price": float(item["price"]),
             "freight_value": float(item["freight_value"]),
             "updated_at": at,
@@ -271,6 +281,8 @@ def main(argv: list[str]) -> int:
         download("olist_orders_dataset.csv", args.cache),
         download("olist_order_items_dataset.csv", args.cache),
         download("olist_order_payments_dataset.csv", args.cache),
+        DATE_SHIFT,
+        REPEAT_RATE,
     )
     rates = ChaosRates(args.duplicate_rate, args.malformed_rate, args.late_rate, args.orphan_rate)
     state = load_state(args.state)

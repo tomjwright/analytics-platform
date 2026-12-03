@@ -24,6 +24,7 @@ from source_system.catalog_drops import (
     save_state,
     write_drop,
 )
+from source_system.customer_drops import DATE_SHIFT
 
 START = date(2017, 1, 1)
 LAUNCH = date(2026, 12, 1)
@@ -68,6 +69,12 @@ def olist(tmp_path):
 def events(olist):
     names = ("orders", "order_items", "products", "sellers")
     return load_events(*[olist / f"olist_{name}_dataset.csv" for name in names])
+
+
+def test_the_catalogue_moves_its_dates_with_the_orders(olist):
+    names = ("orders", "order_items", "products", "sellers")
+    shifted = load_events(*[olist / f"olist_{name}_dataset.csv" for name in names], shift=DATE_SHIFT)
+    assert shifted[date(2026, 11, 30)]["products"][0]["updated_at"] == "2026-11-30 10:00:00"
 
 
 @pytest.fixture
@@ -238,7 +245,7 @@ def test_main_exports_every_day_up_to_the_business_date_then_nothing_new(tmp_pat
     run = ["--run-date", (LAUNCH + timedelta(days=3)).isoformat(), "--launch-date", LAUNCH.isoformat(), *argv]
     assert main([*run, *CHAOS]) == 0
     files = sorted(path.name for path in (tmp_path / "landing" / "products").rglob("*.csv"))
-    assert files == [f"products_2017-01-0{day}.csv" for day in range(1, 5)]
+    assert files == ["products_2026-11-30.csv"] + [f"products_2026-12-0{day}.csv" for day in range(1, 4)]
     first = capsys.readouterr().out
     assert json.loads(first.splitlines()[0])["event"] == "catalog_drop"
     assert main([*run, *CHAOS]) == 0
