@@ -25,8 +25,7 @@ def strings(*names: str) -> StructType:
     return StructType([StructField(name, StringType()) for name in names])
 
 
-# Each File Drop's columns, all read as strings, even JSON numbers. Question for the interview
-# log: why should Bronze never cast types?
+# Each File Drop's columns, all read as strings, even JSON numbers.
 CUSTOMER_SCHEMA = strings("customer_unique_id", "zip_code_prefix", "city", "state", "updated_at")
 ORDER_SCHEMA = strings(
     "order_id",
@@ -52,6 +51,19 @@ ORDER_ITEM_SCHEMA = strings(
 PAYMENT_SCHEMA = strings(
     "order_id", "payment_sequential", "payment_type", "payment_installments", "payment_value", "updated_at"
 )
+PRODUCT_SCHEMA = strings(
+    "product_id",
+    "product_category_name",
+    "product_name_lenght",
+    "product_description_lenght",
+    "product_photos_qty",
+    "product_weight_g",
+    "product_length_cm",
+    "product_height_cm",
+    "product_width_cm",
+    "updated_at",
+)
+SELLER_SCHEMA = strings("seller_id", "seller_zip_code_prefix", "seller_city", "seller_state", "updated_at")
 METADATA_COLUMNS = ["_source_file", "_ingested_at", "_file_drop_date"]
 
 
@@ -69,6 +81,8 @@ FEEDS = {
         Feed("orders", "json", ORDER_SCHEMA),
         Feed("order_items", "json", ORDER_ITEM_SCHEMA),
         Feed("payments", "json", PAYMENT_SCHEMA),
+        Feed("products", "csv", PRODUCT_SCHEMA),
+        Feed("sellers", "csv", SELLER_SCHEMA),
     ]
 }
 

@@ -100,6 +100,8 @@ def test_gold_versions_are_recorded_after_bronze_and_before_dbt():
         "bronze_order_items",
         "bronze_orders",
         "bronze_payments",
+        "bronze_products",
+        "bronze_sellers",
     ]
     assert task(tracer, "dbt")["depends_on"] == [{"task_key": "record_gold_versions"}]
     params = record["spark_python_task"]["parameters"]

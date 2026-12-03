@@ -20,6 +20,10 @@ from analytics_platform.ingestion.bronze import (
     copy_bookmarks,
     ingest,
 )
+from source_system.catalog_drops import COLUMNS as CATALOG_COLUMNS
+from source_system.catalog_drops import ENTITIES as CATALOG_ENTITIES
+from source_system.catalog_drops import ID_COLUMN as CATALOG_ID
+from source_system.catalog_drops import write_drop as write_catalog_drop
 from source_system.customer_drops import write_drop
 
 DAY_1 = date(2017, 1, 1)
@@ -157,13 +161,33 @@ def drop_json(paths, feed, day, rows):
 
 
 def test_every_feed_the_source_sends_has_a_bronze_feed():
-    assert sorted(FEEDS) == ["customers", "order_items", "orders", "payments"]
+    assert sorted(FEEDS) == ["customers", "order_items", "orders", "payments", "products", "sellers"]
     assert {name: feed.file_format for name, feed in FEEDS.items()} == {
         "customers": "csv",
         "orders": "json",
         "order_items": "json",
         "payments": "json",
+        "products": "csv",
+        "sellers": "csv",
     }
+
+
+def test_the_catalog_feeds_promise_exactly_the_columns_the_catalogue_sends():
+    for entity in CATALOG_ENTITIES:
+        assert FEEDS[entity].schema.names == CATALOG_COLUMNS[entity]
+
+
+@pytest.mark.parametrize("feed", CATALOG_ENTITIES)
+def test_a_catalog_feed_keeps_every_row_as_text_including_duplicates_and_malformed(spark, tmp_path, feed):
+    paths = local_paths(tmp_path, feed)
+    row = dict.fromkeys(CATALOG_COLUMNS[feed], "1")
+    rows = [row, row, {**row, CATALOG_ID[feed]: ""}]
+    write_catalog_drop(Path(paths.source).parent, DAY_1, {"products": [], "sellers": [], feed: rows})
+    ingest(spark, FEEDS[feed], paths, auto_loader=False)
+    table = spark.table(paths.table)
+    assert table.count() == 3
+    assert all(kind == "string" for name, kind in table.dtypes if name in row)
+    assert table.first()["_source_file"].endswith(f"ingest_date=2017-01-01/{feed}_2017-01-01.csv")
 
 
 @pytest.mark.parametrize("feed", JSON_FEEDS)
@@ -196,7 +220,7 @@ def test_json_numbers_land_exactly_as_sent(spark, tmp_path):
     assert sorted(row["price"] for row in spark.table(paths.table).collect()) == ["58.9", "n/a"]
 
 
-@pytest.mark.parametrize("feed", ["customers", *JSON_FEEDS])
+@pytest.mark.parametrize("feed", ["customers", *CATALOG_ENTITIES, *JSON_FEEDS])
 def test_a_feed_with_no_files_yet_still_gets_an_empty_bronze_table(spark, tmp_path, feed):
     # A new feed is deployed before the source sends anything (#47). dbt still needs the table.
     paths = local_paths(tmp_path, feed)
