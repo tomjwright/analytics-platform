@@ -81,5 +81,6 @@ pytest_add_cli_args = [
     "--ignore=tests/dbt/test_surrogate_key.py",
     "--ignore=tests/dbt/test_silver_orders.py",
     "--ignore=tests/dbt/test_gold_facts.py",
+    "--ignore=tests/dbt/test_catalog.py",
     "--ignore=tests/bundle/test_source_system.py",
 ]

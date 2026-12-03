@@ -16,3 +16,7 @@ models:
     gold:
       +schema: gold
       +materialized: table
+
+seeds:
+  analytics_platform:
+    +schema: reference
