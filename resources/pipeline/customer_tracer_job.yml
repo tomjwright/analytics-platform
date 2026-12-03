@@ -82,7 +82,7 @@ resources:
               - --ops-schema
               - ${resources.schemas.ops.name}
               - --feed
-              - products    
+              - products
         - task_key: bronze_sellers
           environment_key: python_env
           spark_python_task:
@@ -97,7 +97,7 @@ resources:
               - --ops-schema
               - ${resources.schemas.ops.name}
               - --feed
-              - sellers  
+              - sellers
         - task_key: record_gold_versions
           depends_on:
             - task_key: bronze_payments
