@@ -1,0 +1,187 @@
+# Silver for the catalogue feeds (#12). stg_products and stg_sellers:
+# - are plain tables (the Silver default), rebuilt from all of Bronze every run. The catalogue is small
+#   (about 33,000 Products and 3,000 Sellers), so a full reread costs seconds and needs no late-data rules.
+# - cast text to real types, and drop rows that fail before ranking, so a malformed newer row never beats a
+#   clean older one. catalog_quarantine lists what was dropped, with why.
+# - keep 1 row per ID (Type 1): newest updated_at, then newest _ingested_at, then the last _source_file.
+# - rename Olist's typos: product_name_lenght -> product_name_length, product_description_lenght -> product_description_length.
+# - treat a blank measurement or category as unknown (null), not malformed: real Olist Products have them.
+models:
+  - name: stg_products
+    description: One row per Product (product_id), its latest clean version.
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+      - name: updated_at
+        data_tests: [not_null]
+
+  - name: stg_sellers
+    description: One row per Seller (seller_id), its latest clean version. ZIP prefixes padded to 5 digits.
+    columns:
+      - name: seller_id
+        data_tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        data_tests: [not_null]
+      - name: updated_at
+        data_tests: [not_null]
+
+  - name: catalog_quarantine
+    description: >
+      Every Bronze Product or Seller row Silver refuses, one row per problem. A table rebuilt each run.
+      Columns: entity (products | sellers), reason, entity_id, _source_file, _ingested_at.
+      Reasons: missing_id, bad_updated_at, bad_number (a non-blank Product measurement that isn't a whole
+      number), bad_zip (a Seller ZIP prefix that isn't 1 to 5 digits).
+    columns:
+      - name: entity
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [products, sellers]
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [missing_id, bad_updated_at, bad_number, bad_zip]
+
+unit_tests:
+  - name: stg_products_casts_and_renames_the_columns
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select ' p1 ' as product_id, ' Perfumaria ' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: perfumaria, product_name_length: 40, product_description_length: 287, product_photos_qty: 1, product_weight_g: 225, product_length_cm: 16, product_height_cm: 10, product_width_cm: 14, updated_at: "2017-01-02 10:00:00", _source_file: a.csv, _ingested_at: "2017-01-02 06:00:00"}
+
+  - name: stg_products_a_correction_overwrites_the_original
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'beleza_saude' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-10 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: beleza_saude, updated_at: "2017-01-10 00:00:00"}
+
+  - name: stg_products_a_late_original_never_overwrites_its_correction
+    description: The original (updated_at 01-02) arrives 4 days after its correction (01-10). The newer updated_at still wins.
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, 'beleza_saude' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-10 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'c.csv' as _source_file, timestamp'2017-01-14 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: beleza_saude, updated_at: "2017-01-10 00:00:00"}
+
+  - name: stg_products_breaks_ties_by_ingest_time_then_file
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'artes' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p2' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p2' as product_id, 'artes' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: artes}
+        - {product_id: p2, product_category_name: artes}
+
+  - name: stg_products_a_malformed_newer_row_never_beats_a_clean_older_one
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, 'n/a' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-05 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-05 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, 'not-a-timestamp' as updated_at, cast(null as string) as _rescued_data, 'c.csv' as _source_file, timestamp'2017-01-06 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select '' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'd.csv' as _source_file, timestamp'2017-01-06 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_weight_g: 225, updated_at: "2017-01-02 10:00:00"}
+
+  - name: stg_products_keeps_a_product_with_blank_category_and_measurements
+    description: 610 real Olist Products have no category, and 2 have no weight. Blank means unknown, not malformed.
+    model: stg_products
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, '' as product_category_name, '' as product_name_lenght, '' as product_description_lenght, '' as product_photos_qty, '' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: null, product_name_length: null, product_description_length: null, product_photos_qty: null, product_weight_g: null, product_length_cm: 16}
+
+  - name: stg_sellers_cleans_and_pads_the_address
+    model: stg_sellers
+    given:
+      - input: source('bronze', 'sellers')
+        format: sql
+        rows: |
+            select ' s1 ' as seller_id, '1001' as seller_zip_code_prefix, ' Sao Paulo ' as seller_city, ' sp ' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {seller_id: s1, seller_zip_code_prefix: "01001", seller_city: sao paulo, seller_state: SP, updated_at: "2017-01-02 10:00:00", _source_file: a.csv, _ingested_at: "2017-01-02 06:00:00"}
+
+  - name: stg_sellers_an_address_correction_wins_and_a_late_original_does_not
+    model: stg_sellers
+    given:
+      - input: source('bronze', 'sellers')
+        format: sql
+        rows: |
+            select 's1' as seller_id, '40010' as seller_zip_code_prefix, 'salvador' as seller_city, 'BA' as seller_state, '2017-01-10 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-10 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's1' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'c.csv' as _source_file, timestamp'2017-01-14 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's2' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's2' as seller_id, '13023' as seller_zip_code_prefix, 'valinhos' as seller_city, 'SP' as seller_state, '2017-01-04 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-04 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {seller_id: s1, seller_city: salvador, seller_state: BA}
+        - {seller_id: s2, seller_city: valinhos}
+
+  - name: stg_sellers_drops_malformed_rows_before_ranking
+    model: stg_sellers
+    given:
+      - input: source('bronze', 'sellers')
+        format: sql
+        rows: |
+            select 's1' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's1' as seller_id, 'n/a' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-05 00:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-05 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's1' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, 'not-a-timestamp' as updated_at, cast(null as string) as _rescued_data, 'c.csv' as _source_file, timestamp'2017-01-06 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select '' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'd.csv' as _source_file, timestamp'2017-01-06 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {seller_id: s1, seller_zip_code_prefix: "13023", updated_at: "2017-01-02 10:00:00"}
+
+  - name: catalog_quarantine_lists_every_refused_row_with_why
+    description: A row with 2 problems is listed twice, once per reason. Blank measurements are not problems.
+    model: catalog_quarantine
+    given:
+      - input: source('bronze', 'products')
+        format: sql
+        rows: |
+            select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p1' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select '' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, '10' as product_height_cm, '14' as product_width_cm, 'bad' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 'p3' as product_id, 'perfumaria' as product_category_name, '40' as product_name_lenght, '287' as product_description_lenght, '1' as product_photos_qty, '225' as product_weight_g, '16' as product_length_cm, 'n/a' as product_height_cm, '14' as product_width_cm, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+      - input: source('bronze', 'sellers')
+        format: sql
+        rows: |
+            select 's1' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'a.csv' as _source_file, timestamp'2017-01-02 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select 's2' as seller_id, 'n/a' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+            union all select ' ' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
+    expect:
+      rows:
+        - {entity: products, reason: missing_id, entity_id: null, _source_file: b.csv}
+        - {entity: products, reason: bad_updated_at, entity_id: null, _source_file: b.csv}
+        - {entity: products, reason: bad_number, entity_id: p3, _source_file: b.csv}
+        - {entity: sellers, reason: bad_zip, entity_id: s2, _source_file: b.csv}
+        - {entity: sellers, reason: missing_id, entity_id: null, _source_file: b.csv}

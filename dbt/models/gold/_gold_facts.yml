@@ -24,8 +24,19 @@ models:
                 severity: warn
       - name: product_id
         data_type: string
+        description: A Product that hasn't arrived yet has no dim_product row. The warning counts them.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_id}
+              config:
+                severity: warn
       - name: seller_id
         data_type: string
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_seller'), field: seller_id}
+              config:
+                severity: warn
       - name: order_purchase_date
         data_type: date
         description: Null while the item or payment's Order hasn't arrived; filled in by the retry once it does.

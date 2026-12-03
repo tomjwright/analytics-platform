@@ -1,0 +1,89 @@
+# Gold catalogue dimensions (#12). Type 1: 1 row per ID, overwritten when the source corrects it, so a
+# correction changes every past sale's Product category or Seller address. The key is the natural ID,
+# because the facts already store product_id and seller_id, and Type 1 has no versions to tell apart.
+# A Product that arrives after its sale needs no fact rule: the join is by product_id at query time.
+models:
+  - name: dim_product
+    description: >
+      One row per Product, from stg_products. product_category_name_english comes from the
+      product_category_name_translation seed (Olist's lookup file), and falls back to the Portuguese
+      name for the 2 categories it doesn't cover (pc_gamer, portateis_cozinha_e_preparadores_de_alimentos).
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: product_id
+        data_type: string
+        data_tests: [unique, not_null]
+      - name: product_category_name
+        data_type: string
+      - name: product_category_name_english
+        data_type: string
+      - name: product_name_length
+        data_type: int
+      - name: product_description_length
+        data_type: int
+      - name: product_photos_qty
+        data_type: int
+      - name: product_weight_g
+        data_type: int
+      - name: product_length_cm
+        data_type: int
+      - name: product_height_cm
+        data_type: int
+      - name: product_width_cm
+        data_type: int
+      - name: updated_at
+        description: When the source last changed this Product.
+        data_type: timestamp
+        data_tests: [not_null]
+
+  - name: dim_seller
+    description: One row per Seller, from stg_sellers.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: seller_id
+        data_type: string
+        data_tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        data_type: string
+        data_tests: [not_null]
+      - name: seller_city
+        data_type: string
+      - name: seller_state
+        data_type: string
+      - name: updated_at
+        description: When the source last changed this Seller.
+        data_type: timestamp
+        data_tests: [not_null]
+
+unit_tests:
+  - name: dim_product_translates_the_category_and_falls_back_to_portuguese
+    model: dim_product
+    given:
+      - input: ref('stg_products')
+        rows:
+          - {product_id: p1, product_category_name: perfumaria, product_weight_g: 225, updated_at: "2017-01-02 10:00:00"}
+          - {product_id: p2, product_category_name: pc_gamer, product_weight_g: 900, updated_at: "2017-01-02 10:00:00"}
+          - {product_id: p3, product_category_name: null, product_weight_g: null, updated_at: "2017-01-02 10:00:00"}
+      - input: ref('product_category_name_translation')
+        rows:
+          - {product_category_name: perfumaria, product_category_name_english: perfumery}
+          - {product_category_name: artes, product_category_name_english: art}
+    expect:
+      rows:
+        - {product_id: p1, product_category_name: perfumaria, product_category_name_english: perfumery, product_weight_g: 225}
+        - {product_id: p2, product_category_name: pc_gamer, product_category_name_english: pc_gamer, product_weight_g: 900}
+        - {product_id: p3, product_category_name: null, product_category_name_english: null, product_weight_g: null}
+
+  - name: dim_seller_has_1_row_per_seller
+    model: dim_seller
+    given:
+      - input: ref('stg_sellers')
+        rows:
+          - {seller_id: s1, seller_zip_code_prefix: "13023", seller_city: campinas, seller_state: SP, updated_at: "2017-01-02 10:00:00"}
+          - {seller_id: s2, seller_zip_code_prefix: "01001", seller_city: sao paulo, seller_state: SP, updated_at: "2017-01-03 10:00:00"}
+    expect:
+      rows:
+        - {seller_id: s1, seller_zip_code_prefix: "13023", seller_city: campinas, seller_state: SP, updated_at: "2017-01-02 10:00:00"}
+        - {seller_id: s2, seller_zip_code_prefix: "01001", seller_city: sao paulo, seller_state: SP, updated_at: "2017-01-03 10:00:00"}
