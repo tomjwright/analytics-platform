@@ -62,12 +62,17 @@ def test_reset_keeps_the_olist_cache_so_the_replay_does_not_download_it_again(vo
 
 def test_reset_drops_every_bronze_table_then_silver_and_gold(volumes):
     spark, log = run(volumes)
-    assert spark.statements == log["statements"] == drop_statements("staging", "bronze", "silver", "gold")
+    assert spark.statements == log["statements"] == drop_statements("staging", "bronze", "ops", "silver", "gold")
     assert spark.statements[-2:] == [
         "DROP SCHEMA IF EXISTS staging.silver CASCADE",
         "DROP SCHEMA IF EXISTS staging.gold CASCADE",
     ]
     assert "DROP TABLE IF EXISTS staging.bronze.order_items" in spark.statements
+
+
+def test_reset_forgets_the_gold_versions_so_a_rollback_cannot_restore_a_pre_reset_snapshot(volumes):
+    spark, _ = run(volumes)
+    assert "DROP TABLE IF EXISTS staging.ops.gold_versions" in spark.statements
 
 
 def test_reset_covers_every_bronze_feed():
@@ -83,7 +88,7 @@ def test_a_confirmation_that_is_not_the_catalog_changes_nothing(volumes):
 def test_a_new_environment_with_nothing_to_delete_still_resets(tmp_path):
     spark, log = run(tmp_path)
     assert log["deleted"] == []
-    assert len(spark.statements) == len(FEEDS) + 2
+    assert len(spark.statements) == len(FEEDS) + 3
 
 
 def test_reset_logs_what_it_deleted(volumes):

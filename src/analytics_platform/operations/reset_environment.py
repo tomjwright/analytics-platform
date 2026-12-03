@@ -49,9 +49,14 @@ def clear_files(state: Path, landing: Path, checkpoints: Path) -> list[str]:
     return [str(target) for target in targets]
 
 
-def drop_statements(catalog: str, bronze_schema: str, silver_schema: str, gold_schema: str) -> list[str]:
-    """Bronze's tables (its schema belongs to the bundle), then dbt's Silver and Gold schemas."""
+def drop_statements(
+    catalog: str, bronze_schema: str, ops_schema: str, silver_schema: str, gold_schema: str
+) -> list[str]:
+    """Bronze's tables (its schema belongs to the bundle), the Gold version log, then dbt's Silver and
+    Gold schemas. The rebuilt Gold tables start again at version 0, so the old log would point a
+    rollback at the wrong snapshot."""
     tables = [f"DROP TABLE IF EXISTS {catalog}.{bronze_schema}.{feed}" for feed in FEEDS]
+    tables.append(f"DROP TABLE IF EXISTS {catalog}.{ops_schema}.gold_versions")
     schemas = [f"DROP SCHEMA IF EXISTS {catalog}.{schema} CASCADE" for schema in (silver_schema, gold_schema)]
     return tables + schemas
 
@@ -64,7 +69,9 @@ def reset(spark: Any, args: argparse.Namespace, volumes: Path) -> dict[str, Any]
         catalog / args.landing_schema / "files",
         catalog / args.ops_schema / "checkpoints",
     )
-    statements = drop_statements(args.catalog, args.bronze_schema, args.silver_schema, args.gold_schema)
+    statements = drop_statements(
+        args.catalog, args.bronze_schema, args.ops_schema, args.silver_schema, args.gold_schema
+    )
     for statement in statements:
         spark.sql(statement)
     return {"event": "environment_reset", "catalog": args.catalog, "deleted": deleted, "statements": statements}
