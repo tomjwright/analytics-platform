@@ -11,19 +11,61 @@ models:
     description: One row per Product (product_id), its latest clean version.
     columns:
       - name: product_id
+        data_type: string
         data_tests: [unique, not_null]
+      - name: product_category_name
+        description: Trimmed and lower-cased. Blank becomes null.
+        data_type: string
+      - name: product_name_length
+        description: Renamed from Olist's product_name_lenght. Blank becomes null.
+        data_type: int
+      - name: product_description_length
+        description: Renamed from Olist's product_description_lenght. Blank becomes null.
+        data_type: int
+      - name: product_photos_qty
+        data_type: int
+      - name: product_weight_g
+        data_type: int
+      - name: product_length_cm
+        data_type: int
+      - name: product_height_cm
+        data_type: int
+      - name: product_width_cm
+        data_type: int
       - name: updated_at
+        description: When the source last changed this Product.
+        data_type: timestamp
         data_tests: [not_null]
+      - name: _source_file
+        description: The Bronze file the winning row came from.
+        data_type: string
+      - name: _ingested_at
+        data_type: timestamp
 
   - name: stg_sellers
     description: One row per Seller (seller_id), its latest clean version. ZIP prefixes padded to 5 digits.
     columns:
       - name: seller_id
+        data_type: string
         data_tests: [unique, not_null]
       - name: seller_zip_code_prefix
+        description: Text, not a number, so the leading zero survives (1001 -> 01001).
+        data_type: string
         data_tests: [not_null]
+      - name: seller_city
+        description: Trimmed and lower-cased.
+        data_type: string
+      - name: seller_state
+        description: Trimmed and upper-cased.
+        data_type: string
       - name: updated_at
+        description: When the source last changed this Seller.
+        data_type: timestamp
         data_tests: [not_null]
+      - name: _source_file
+        data_type: string
+      - name: _ingested_at
+        data_type: timestamp
 
   - name: catalog_quarantine
     description: >
