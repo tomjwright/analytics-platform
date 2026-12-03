@@ -1,0 +1,38 @@
+# One-off: empty this environment so the source replays from its first day (#60's re-dating needed it).
+# Run it from Actions -> reset, or: databricks bundle run reset_environment --target dev --params confirm=dev
+# Then run source_system and customer_tracer.
+resources:
+  jobs:
+    reset_environment:
+      name: reset_environment
+      parameters:
+        - name: confirm
+          default: ""
+      tasks:
+        - task_key: reset_environment
+          environment_key: python_env
+          spark_python_task:
+            python_file: ../../src/analytics_platform/operations/reset_environment.py
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --confirm
+              - "{{job.parameters.confirm}}"
+              - --source-schema
+              - ${resources.schemas.source.name}
+              - --landing-schema
+              - ${resources.schemas.landing.name}
+              - --bronze-schema
+              - ${resources.schemas.bronze.name}
+              - --ops-schema
+              - ${resources.schemas.ops.name}
+              - --silver-schema
+              - ${var.silver_schema}
+              - --gold-schema
+              - ${var.gold_schema}
+      environments:
+        - environment_key: python_env
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../../dist/*.whl
