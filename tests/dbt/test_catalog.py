@@ -47,7 +47,7 @@ def test_each_catalog_silver_model_reads_its_bronze_feeds(nodes, model, feeds):
 
 def test_the_category_translation_is_a_seed_of_olists_lookup_file(nodes):
     seed = nodes["seed.analytics_platform.product_category_name_translation"]
-    assert seed["schema"].endswith("silver")
+    assert seed["schema"].endswith("reference")
     parents = nodes["model.analytics_platform.dim_product"]["depends_on"]["nodes"]
     assert sorted(parents) == [
         "model.analytics_platform.stg_products",
