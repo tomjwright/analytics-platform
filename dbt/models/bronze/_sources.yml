@@ -12,3 +12,7 @@ sources:
         description: Every Order Item row of every Order File Drop, plus ingest metadata. All columns are text.
       - name: payments
         description: Every Payment row of every Order File Drop, plus ingest metadata. All columns are text.
+      - name: products
+        description: Every Product row of every Product File Drop, plus ingest metadata. All columns are text.
+      - name: sellers
+        description: Every Seller row of every Seller File Drop, plus ingest metadata. All columns are text.
