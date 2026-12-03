@@ -1,4 +1,7 @@
-{{ config(materialized='incremental', incremental_strategy='merge', unique_key='order_id') }}
+{{ config(materialized='incremental', 
+    incremental_strategy='merge', 
+    matched_condition="DBT_INTERNAL_SOURCE.updated_at >= DBT_INTERNAL_DEST.updated_at",
+    unique_key='order_id') }}
 
 with bronze as (
     select *
@@ -48,39 +51,6 @@ vaild as (
         and updated_at is not null
 ),
 
-candidates as (
-    select
-        order_id,
-        customer_unique_id,
-        order_status,
-        order_purchase_timestamp,
-        order_approved_at,
-        order_delivered_carrier_date,
-        order_delivered_customer_date,
-        order_estimated_delivery_date,
-        updated_at,
-        _source_file,
-        _ingested_at
-    from vaild
-    {% if is_incremental() %}
-        union all
-        select
-            order_id,
-            customer_unique_id,
-            order_status,
-            order_purchase_timestamp,
-            order_approved_at,
-            order_delivered_carrier_date,
-            order_delivered_customer_date,
-            order_estimated_delivery_date,
-            updated_at,
-            _source_file,
-            _ingested_at
-        from {{ this }} as current_orders
-        where current_orders.order_id in (select v.order_id from vaild as v)
-    {% endif %}
-),
-
 final as (
     select
         order_id,
@@ -94,7 +64,7 @@ final as (
         updated_at,
         _ingested_at,
         _source_file
-    from candidates
+    from vaild
     qualify row_number() over (partition by order_id order by updated_at desc, _ingested_at desc, _source_file desc) = 1
 )
 

@@ -1,4 +1,7 @@
-{{ config(materialized='incremental', incremental_strategy='merge', unique_key=['order_id', 'payment_sequential']) }}
+{{ config(materialized='incremental', 
+    incremental_strategy='merge', 
+    matched_condition="DBT_INTERNAL_SOURCE.updated_at >= DBT_INTERNAL_DEST.updated_at",
+    unique_key=['order_id', 'payment_sequential']) }}
 
 with bronze as (
     select *
@@ -44,37 +47,6 @@ vaild as (
         and payment_value is not null
 ),
 
-candidates as (
-    select
-        order_id,
-        payment_sequential,
-        payment_type,
-        payment_installments,
-        payment_value,
-        updated_at,
-        _source_file,
-        _ingested_at
-    from vaild
-    {% if is_incremental() %}
-        union all
-        select
-            order_id,
-            payment_sequential,
-            payment_type,
-            payment_installments,
-            payment_value,
-            updated_at,
-            _source_file,
-            _ingested_at
-        from {{ this }} as current_payment_items
-        where
-            (current_payment_items.order_id, current_payment_items.payment_sequential) in (select
-                v.order_id,
-                v.payment_sequential
-            from vaild as v)
-    {% endif %}
-),
-
 final as (
     select
         order_id,
@@ -85,7 +57,7 @@ final as (
         updated_at,
         _source_file,
         _ingested_at
-    from candidates
+    from vaild
     qualify
         row_number()
             over (
