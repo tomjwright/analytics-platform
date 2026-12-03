@@ -35,7 +35,7 @@ def schema_of(manifest_json, model):
     return manifest_json["nodes"][f"model.analytics_platform.{model}"]["schema"]
 
 
-FEEDS = ["customers", "order_items", "orders", "payments"]
+FEEDS = ["customers", "order_items", "orders", "payments", "products", "sellers"]
 
 
 def test_tasks_run_bronze_then_record_then_dbt():
@@ -45,6 +45,8 @@ def test_tasks_run_bronze_then_record_then_dbt():
         "bronze_order_items",
         "bronze_orders",
         "bronze_payments",
+        "bronze_products",
+        "bronze_sellers",
     ]
     assert tasks["dbt"]["depends_on"] == [{"task_key": "record_gold_versions"}]
 
