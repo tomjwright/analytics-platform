@@ -205,7 +205,7 @@ unit_tests:
     expect:
       rows:
         - {seller_id: s1, seller_city: salvador, seller_state: BA}
-        - {seller_id: s2, seller_city: valinhos}
+        - {seller_id: s2, seller_city: valinhos, seller_state: SP}
 
   - name: stg_sellers_drops_malformed_rows_before_ranking
     model: stg_sellers
