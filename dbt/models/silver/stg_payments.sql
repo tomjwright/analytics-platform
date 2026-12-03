@@ -1,6 +1,7 @@
 {{ config(materialized='incremental', 
     incremental_strategy='merge', 
-    matched_condition="DBT_INTERNAL_SOURCE.updated_at >= DBT_INTERNAL_DEST.updated_at",
+    matched_condition="DBT_INTERNAL_SOURCE.updated_at >= DBT_INTERNAL_DEST.updated_at
+                or (DBT_INTERNAL_SOURCE.updated_at = DBT_INTERNAL_DEST.updated_at and DBT_INTERNAL_SOURCE._ingested_at > DBT_INTERNAL_DEST._ingested_at)",
     unique_key=['order_id', 'payment_sequential']) }}
 
 with bronze as (
