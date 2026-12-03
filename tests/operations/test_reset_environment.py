@@ -84,3 +84,25 @@ def test_a_new_environment_with_nothing_to_delete_still_resets(tmp_path):
     spark, log = run(tmp_path)
     assert log["deleted"] == []
     assert len(spark.statements) == len(FEEDS) + 2
+
+
+def test_reset_logs_what_it_deleted(volumes):
+    _, log = run(volumes)
+    assert (log["event"], log["catalog"]) == ("environment_reset", "staging")
+    deleted = [path.split("/staging/", 1)[1] for path in log["deleted"]]
+    assert deleted == [
+        "source_system/state/catalog.json",
+        "source_system/state/orders.json",
+        "source_system/state/state.json",
+        "landing/files/_checkpoints",
+        "landing/files/customers",
+        "ops/checkpoints/bronze_customers",
+    ]
+
+
+@pytest.mark.parametrize("flag", [*ARGS[::2], "--confirm"])
+def test_every_argument_is_required(flag):
+    args = [*ARGS, "--confirm", "staging"]
+    position = args.index(flag)
+    with pytest.raises(SystemExit):
+        parse_args(args[:position] + args[position + 2 :])
