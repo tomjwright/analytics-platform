@@ -36,7 +36,12 @@ def source_parameters(key="generate_customer_drop"):
 
 
 @pytest.mark.parametrize(
-    ("key", "script"), [("generate_customer_drop", "customer_drops"), ("generate_order_drops", "order_drops")]
+    ("key", "script"),
+    [
+        ("generate_customer_drop", "customer_drops"),
+        ("generate_order_drops", "order_drops"),
+        ("generate_catalog_drops", "catalog_drops"),
+    ],
 )
 def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume(key, script):
     task = source_task(key)
@@ -48,8 +53,9 @@ def test_the_source_system_is_its_own_job_exporting_to_the_landing_volume(key, s
 
 
 def test_each_feed_keeps_its_own_state_file():
-    states = {argument(source_parameters(key), "--state") for key in ("generate_customer_drop", "generate_order_drops")}
-    assert states == {f"{SOURCE_VOLUME}/state.json", f"{SOURCE_VOLUME}/orders.json"}
+    keys = ("generate_customer_drop", "generate_order_drops", "generate_catalog_drops")
+    states = {argument(source_parameters(key), "--state") for key in keys}
+    assert states == {f"{SOURCE_VOLUME}/state.json", f"{SOURCE_VOLUME}/orders.json", f"{SOURCE_VOLUME}/catalog.json"}
 
 
 def test_the_source_keeps_its_state_and_cache_in_its_own_volume():
