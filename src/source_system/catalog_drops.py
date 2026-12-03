@@ -23,12 +23,14 @@ from pathlib import Path
 from typing import Any
 
 from source_system.customer_drops import (
+    DATE_SHIFT,
     FIRST_BUSINESS_DATE,
     LAUNCH_DATE,
     business_date,
     days_to_export,
     download,
     read_csv,
+    shift_timestamp,
 )
 
 ENTITIES = ["products", "sellers"]
@@ -90,9 +92,13 @@ def empty_feed() -> Feed:
     return {entity: [] for entity in ENTITIES}
 
 
-def load_events(orders_csv: Path, items_csv: Path, products_csv: Path, sellers_csv: Path) -> dict[date, Feed]:
-    """Every Product and Seller the catalogue will ever export, on the day of its first sale."""
-    purchased_at = {row["order_id"]: row["order_purchase_timestamp"] for row in read_csv(orders_csv)}
+def load_events(
+    orders_csv: Path, items_csv: Path, products_csv: Path, sellers_csv: Path, shift: timedelta = timedelta(0)
+) -> dict[date, Feed]:
+    """Every Product and Seller the catalogue will ever export, on the day of its first sale, dates moved by shift."""
+    purchased_at = {
+        row["order_id"]: shift_timestamp(row["order_purchase_timestamp"], shift) for row in read_csv(orders_csv)
+    }
     first_sale: dict[str, dict[str, str]] = {entity: {} for entity in ENTITIES}
     for item in read_csv(items_csv):
         at = purchased_at[item["order_id"]]
@@ -281,6 +287,7 @@ def main(argv: list[str]) -> int:
         download("olist_order_items_dataset.csv", args.cache),
         download("olist_products_dataset.csv", args.cache),
         download("olist_sellers_dataset.csv", args.cache),
+        DATE_SHIFT,
     )
     choices = corrections_from(events)
     rates = ChaosRates(args.duplicate_rate, args.malformed_rate, args.late_rate, args.correction_rate)
