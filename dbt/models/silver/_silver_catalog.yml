@@ -70,7 +70,7 @@ models:
   - name: catalog_quarantine
     description: >
       Every Bronze Product or Seller row Silver refuses, one row per problem. A table rebuilt each run.
-      Columns: entity (products | sellers), reason, entity_id, _source_file, _ingested_at.
+      Columns: entity (products | sellers), reason, entity_id, bad_column, bad_value, _source_file, _ingested_at.
       Reasons: missing_id, bad_updated_at, bad_number (a non-blank Product measurement that isn't a whole
       number), bad_zip (a Seller ZIP prefix that isn't 1 to 5 digits).
     columns:
@@ -90,6 +90,12 @@ models:
                 values: [missing_id, bad_updated_at, bad_number, bad_zip]
       - name: entity_id
         description: The trimmed product_id or seller_id. Null when the reason is missing_id.
+        data_type: string
+      - name: bad_column
+        description: The Bronze column that failed, e.g. updated_at, product_weight_g, seller_zip_code_prefix.
+        data_type: string
+      - name: bad_value
+        description: That column's raw Bronze text, exactly as received, so you can see what was wrong.
         data_type: string
       - name: _source_file
         description: The Bronze file the refused row came from, so you can find it.
@@ -234,8 +240,8 @@ unit_tests:
             union all select ' ' as seller_id, '13023' as seller_zip_code_prefix, 'campinas' as seller_city, 'SP' as seller_state, '2017-01-02 10:00:00' as updated_at, cast(null as string) as _rescued_data, 'b.csv' as _source_file, timestamp'2017-01-03 06:00:00' as _ingested_at, cast(null as date) as _file_drop_date
     expect:
       rows:
-        - {entity: products, reason: missing_id, entity_id: null, _source_file: b.csv}
-        - {entity: products, reason: bad_updated_at, entity_id: null, _source_file: b.csv}
-        - {entity: products, reason: bad_number, entity_id: p3, _source_file: b.csv}
-        - {entity: sellers, reason: bad_zip, entity_id: s2, _source_file: b.csv}
-        - {entity: sellers, reason: missing_id, entity_id: null, _source_file: b.csv}
+        - {entity: products, reason: missing_id, entity_id: null, bad_column: product_id, bad_value: "", _source_file: b.csv}
+        - {entity: products, reason: bad_updated_at, entity_id: null, bad_column: updated_at, bad_value: bad, _source_file: b.csv}
+        - {entity: products, reason: bad_number, entity_id: p3, bad_column: product_height_cm, bad_value: n/a, _source_file: b.csv}
+        - {entity: sellers, reason: bad_zip, entity_id: s2, bad_column: seller_zip_code_prefix, bad_value: n/a, _source_file: b.csv}
+        - {entity: sellers, reason: missing_id, entity_id: null, bad_column: seller_id, bad_value: " ", _source_file: b.csv}
